@@ -35,7 +35,7 @@ class PlaybackService : MediaSessionService() {
                     .build(), true)
             setHandleAudioBecomingNoisy(true)
             addListener(object : Player.Listener {
-                @OptIn(androidx.media3.common.util.UnstableApi::class)
+                @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
                 override fun onAudioSessionIdChanged(audioSessionId: Int) {
                     currentSession = audioSessionId
                     applyEffects()
