@@ -22,7 +22,7 @@ class LaunchSmokeTest {
         }
         composeRule.onNodeWithText("soniq").assertExists()
         composeRule.onNodeWithText("Search").performClick()
-        composeRule.onNodeWithText("Search music & live radio").assertExists()
+        composeRule.onNodeWithText("Artists, songs, stations…").assertExists()
         composeRule.onNodeWithText("Library").performClick()
         composeRule.onNodeWithText("Your library").assertExists()
     }
