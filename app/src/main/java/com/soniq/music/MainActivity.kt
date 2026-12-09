@@ -345,6 +345,7 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    @OptIn(androidx.media3.common.util.UnstableApi::class)
     @Composable
     private fun SoniqScreen() {
         val scope = rememberCoroutineScope()
