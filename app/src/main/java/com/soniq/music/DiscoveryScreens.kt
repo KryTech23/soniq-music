@@ -20,12 +20,12 @@ class SoniqSettings(context: Context) {
         private set
     var limitMobileData by mutableStateOf(prefs.getBoolean("wifiOnly", false))
         private set
-    fun setDiscovery(value: Int) { discovery = value; prefs.edit().putInt("discovery", value).apply() }
+    fun updateDiscoveryPreference(value: Int) { discovery = value; prefs.edit().putInt("discovery", value).apply() }
     fun setProvider(value: String) {
         preferredProvider = value
         prefs.edit().putString("provider", value).apply()
     }
-    fun setDataSaver(value: Boolean) { dataSaver = value; prefs.edit().putBoolean("dataSaver", value).apply() }
+    fun updateDataSaverPreference(value: Boolean) { dataSaver = value; prefs.edit().putBoolean("dataSaver", value).apply() }
     fun setWifiOnly(value: Boolean) { limitMobileData = value; prefs.edit().putBoolean("wifiOnly", value).apply() }
 }
 
@@ -104,7 +104,7 @@ fun SettingsScreen(
         Text("Private by default: your music profile remains on your phone.")
         Spacer(Modifier.height(16.dp))
         Text("Discover new music: ${settings.discovery}%")
-        Slider(value = settings.discovery.toFloat(), onValueChange = { settings.setDiscovery(it.toInt()) },
+        Slider(value = settings.discovery.toFloat(), onValueChange = { settings.updateDiscoveryPreference(it.toInt()) },
             valueRange = 0f..100f)
         Row {
             Column(Modifier.weight(1f)) {

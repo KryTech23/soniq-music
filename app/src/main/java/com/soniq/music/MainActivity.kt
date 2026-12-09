@@ -682,7 +682,7 @@ class MainActivity : ComponentActivity() {
                             history = store.history,
                             listening = analytics,
                             discovery = settings.discovery,
-                            updateDiscovery = { settings.setDiscovery(it) },
+                            updateDiscovery = { settings.updateDiscoveryPreference(it) },
                             onPlay = { all, track -> playSelection(all, track) },
                             onFavorite = { store.toggleFavorite(it) },
                             onFetchArtists = {
