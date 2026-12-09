@@ -32,6 +32,8 @@ jobs:
           gradle-version: '8.9'
       - name: Run unit tests and lint
         run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug --stacktrace
+      - name: Probe free public music catalog APIs
+        run: python3 tests/provider_probe.py
       - name: Assemble installable debug APK
         run: gradle --no-daemon :app:assembleDebug --stacktrace
       - name: Verify APK exists
