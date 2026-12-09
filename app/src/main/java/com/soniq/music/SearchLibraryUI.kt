@@ -49,7 +49,7 @@ fun MusicSearchScreen(
             singleLine = true,
             shape = RoundedCornerShape(18.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = search),
+            keyboardActions = KeyboardActions(onSearch = { search() }),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = SonicCyan,
                 unfocusedBorderColor = Color.Transparent,
