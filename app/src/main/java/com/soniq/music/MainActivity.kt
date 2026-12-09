@@ -1099,7 +1099,8 @@ class MainActivity : ComponentActivity() {
                             onClearHistory = { analytics.clear() },
                             onBackup = { exportLauncher.launch("SONIQ-full-backup.json") },
                             onRestore = { importLauncher.launch(arrayOf("application/json")) },
-                            onAudioFx = { selected = 7 }
+                            onAudioFx = { selected = 7 },
+                            onDj = { selected = 8 }
                         )
                         7 -> {
                             TextButton(onClick = { selected = 6 }) { Text("← Settings") }

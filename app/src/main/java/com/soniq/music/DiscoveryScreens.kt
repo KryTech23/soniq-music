@@ -218,7 +218,8 @@ fun SettingsScreen(
     onClearHistory: () -> Unit,
     onBackup: () -> Unit,
     onRestore: () -> Unit,
-    onAudioFx: () -> Unit
+    onAudioFx: () -> Unit,
+    onDj: () -> Unit
 ) {
     var showPersonalize by remember { mutableStateOf(false) }
     var showAdvanced by remember { mutableStateOf(false) }
@@ -234,6 +235,9 @@ fun SettingsScreen(
         Spacer(Modifier.height(10.dp))
         SettingsItem("Sound studio", "Equalizer, bass and sound presets",
             Icons.Default.Equalizer, onAudioFx, SonicCyan)
+        Spacer(Modifier.height(8.dp))
+        SettingsItem("DJ Mix Studio", "Beat sync, BPM scanning and 4–32 beat loops",
+            Icons.Default.GraphicEq, onDj, SonicCyan)
         Spacer(Modifier.height(8.dp))
         SettingsItem("Personalization", "Fine-tune what SONIQ recommends",
             Icons.Default.AutoAwesome, { showPersonalize = !showPersonalize }, SonicPink)
