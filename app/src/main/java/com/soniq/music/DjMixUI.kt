@@ -45,6 +45,11 @@ class DjModeStore(private val context: Context) {
         notifyService()
     }
 
+    fun saveCurrentBpm(track: Track) {
+        tempoStore.setManual(track.id, targetBpm)
+        notifyService()
+    }
+
     fun setBpm(bpm: Double) {
         targetBpm = bpm.coerceIn(65.0, 190.0)
         prefs.edit().putLong("targetBpm", java.lang.Double.doubleToRawLongBits(targetBpm)).apply()
@@ -54,8 +59,7 @@ class DjModeStore(private val context: Context) {
     fun setLoop(track: Track?, position: Long, beats: Int) {
         val tempo = track?.let { tempoStore.get(it.id) }?.bpm ?: targetBpm
         val window = DjMath.loopLengthMs(tempo, beats)
-        val start = if (window > 0) (position.coerceAtLeast(0L) / DjMath.beatMs(tempo)) *
-            DjMath.beatMs(tempo) else 0L
+        val start = if (window > 0) position.coerceAtLeast(0L) else 0L
         val safe = if (window > 0 && track != null) beats else 0
         loopBeats = safe
         loopTrackId = if (safe == 0) "" else track!!.id
@@ -148,6 +152,17 @@ fun DjMixScreen(
         )
         Text("Tempo sync adjusts playback speed by at most 8%, to avoid unnatural changes.",
             color = SonicSubtle, fontSize = 11.sp)
+        if (current != null) {
+            TextButton(onClick = {
+                mode.saveCurrentBpm(current)
+                detected = detected + (current.id to DjTempo(mode.targetBpm, 1.0))
+                progressMessage = "Saved ${mode.targetBpm.roundToInt()} BPM for ${current.title}"
+            }) {
+                Icon(Icons.Default.BookmarkAdd, null, Modifier.size(17.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Assign this BPM to current track")
+            }
+        }
         Spacer(Modifier.height(16.dp))
         Text("Beat loop", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
