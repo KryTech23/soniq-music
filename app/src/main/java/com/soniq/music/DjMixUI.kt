@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -103,7 +105,7 @@ fun DjMixScreen(
     val currentTempo = current?.let { detected[it.id] ?: mode.tempoStore.get(it.id) }
     val bpm = currentTempo?.bpm ?: mode.targetBpm
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) { Icon(Icons.Default.ArrowBack, "Back", tint = Color.White) }
             Text("DJ Mix Studio", color = Color.White, fontSize = 25.sp,
@@ -271,7 +273,7 @@ fun DjMixScreen(
         Spacer(Modifier.height(12.dp))
         Text("BPM scan & mix preview", color = Color.White, fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold)
-        LazyColumn(Modifier.weight(1f),
+        LazyColumn(Modifier.fillMaxWidth().heightIn(min = 80.dp, max = 260.dp),
             contentPadding = PaddingValues(bottom = 25.dp)) {
             items(tracks.take(75), key = { it.id }) { track ->
                 val tempo = detected[track.id] ?: mode.tempoStore.get(track.id)
