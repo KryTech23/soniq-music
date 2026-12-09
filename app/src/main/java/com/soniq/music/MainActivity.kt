@@ -271,6 +271,7 @@ class MainActivity : ComponentActivity() {
     private var playbackError by mutableStateOf<String?>(null)
     private var audioQuality by mutableStateOf("Actual stream format unavailable")
     private var pendingPlay: Pair<List<Track>, Track>? = null
+    private var playbackSpeed by mutableFloatStateOf(1.0f)
     private var controllerFuture: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -323,6 +324,38 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun start(track: Track) = playSelection(listOf(track), track)
+
+    private fun skipNext() {
+        controller?.let { if (it.hasNextMediaItem()) it.seekToNextMediaItem() }
+    }
+
+    private fun skipPrevious() {
+        controller?.let { player ->
+            if (player.currentPosition > 3000L) player.seekTo(0L)
+            else if (player.hasPreviousMediaItem()) player.seekToPreviousMediaItem()
+            else player.seekTo(0L)
+        }
+    }
+
+    /** Inserts a song directly after the currently playing item without resetting playback. */
+    private fun queueNext(track: Track) {
+        val player = controller ?: run {
+            playSelection(listOf(track), track)
+            return
+        }
+        if (player.mediaItemCount == 0) {
+            playSelection(listOf(track), track)
+            return
+        }
+        val position = (player.currentMediaItemIndex + 1).coerceAtMost(player.mediaItemCount)
+        val item = MediaItem.Builder().setMediaId(track.id).setUri(track.url)
+            .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title)
+                .setArtist(track.artist).build()).build()
+        player.addMediaItem(position, item)
+        val updated = playlistQueue.toMutableList()
+        updated.add(position.coerceAtMost(updated.size), track)
+        playlistQueue = updated
+    }
 
     private fun playSelection(tracks: List<Track>, chosen: Track) {
         if (tracks.isEmpty()) return
@@ -521,7 +554,9 @@ class MainActivity : ComponentActivity() {
                                     onFavorite = { store.toggleFavorite(track) },
                                     onPlayPause = {
                                         if (playing) controller?.pause() else controller?.play()
-                                    }
+                                    },
+                                    onNext = { skipNext() },
+                                    onPrevious = { skipPrevious() }
                                 )
                             }
                             NavigationBar(containerColor = Background, tonalElevation = 0.dp,
@@ -625,7 +660,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             Spacer(Modifier.height(20.dp))
-                            SonicPlayerArt(current!!)
+                            SonicPlayerArt(current!!, onNext = { skipNext() },
+                                onPrevious = { skipPrevious() })
                             Spacer(Modifier.height(32.dp))
                             Text(current!!.title, fontSize = 25.sp, color = Color.White,
                                 fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp,
@@ -660,7 +696,7 @@ class MainActivity : ComponentActivity() {
                                     Icon(Icons.Default.Shuffle, "Shuffle", modifier = Modifier.size(23.dp),
                                         tint = if (shuffle) SonicCyan else SonicSubtle)
                                 }
-                                IconButton(onClick = { controller?.seekToPreviousMediaItem() }) {
+                                IconButton(onClick = { skipPrevious() }) {
                                     Icon(Icons.Default.SkipPrevious, "Previous", tint = Color.White,
                                         modifier = Modifier.size(34.dp))
                                 }
@@ -671,7 +707,7 @@ class MainActivity : ComponentActivity() {
                                     Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
                                         "Play or pause", tint = SonicInk, modifier = Modifier.size(38.dp))
                                 }
-                                IconButton(onClick = { controller?.seekToNextMediaItem() }) {
+                                IconButton(onClick = { skipNext() }) {
                                     Icon(Icons.Default.SkipNext, "Next", tint = Color.White,
                                         modifier = Modifier.size(34.dp))
                                 }
@@ -703,7 +739,24 @@ class MainActivity : ComponentActivity() {
                                     Text("Sound studio")
                                 }
                             }
-                            Text(audioQuality, color = SonicSubtle, fontSize = 11.sp)
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(audioQuality, color = SonicSubtle, fontSize = 11.sp,
+                                    modifier = Modifier.weight(1f), maxLines = 1)
+                                TextButton(onClick = {
+                                    playbackSpeed = when(playbackSpeed) {
+                                        0.75f -> 1f
+                                        1f -> 1.25f
+                                        1.25f -> 1.5f
+                                        else -> 0.75f
+                                    }
+                                    controller?.setPlaybackSpeed(playbackSpeed)
+                                }) {
+                                    Text("${playbackSpeed}×", color = SonicCyan)
+                                }
+                            }
+                            Text("Swipe album art left or right to change songs",
+                                color = SonicSubtle, fontSize = 11.sp)
                             Spacer(Modifier.height(24.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Up next", color = Color.White, fontSize = 20.sp,
@@ -838,6 +891,7 @@ class MainActivity : ComponentActivity() {
                             search = { find() },
                             quickSearch = { term -> query = term; find(term) },
                             play = { songs, track -> playSelection(songs, track) },
+                            onPlayNext = { queueNext(it) },
                             isLiked = { store.isFavorite(it) },
                             toggleLike = { store.toggleFavorite(it) },
                             download = { track ->
@@ -952,6 +1006,7 @@ class MainActivity : ComponentActivity() {
                             onPlaylists = { selected = 4 },
                             onStats = { selected = 5 },
                             onPlay = { songs, track -> playSelection(songs, track) },
+                            onPlayNext = { queueNext(it) },
                             isLiked = { store.isFavorite(it) },
                             toggleLiked = { store.toggleFavorite(it) },
                             onDelete = { pendingDelete = it }
