@@ -5,6 +5,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.rule.GrantPermissionRule
+import android.Manifest
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -12,7 +14,10 @@ import org.junit.runner.RunWith
 /** Tests actual startup and UI navigation in an Android emulator. */
 @RunWith(AndroidJUnit4::class)
 class LaunchSmokeTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val permissions = GrantPermissionRule.grant(Manifest.permission.READ_EXTERNAL_STORAGE)
+
+    @get:Rule(order = 1)
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
