@@ -1,0 +1,204 @@
+package com.soniq.music
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+
+val SonicInk = Color(0xFF090A12)
+val SonicSurface = Color(0xFF171926)
+val SonicViolet = Color(0xFFAC8BFF)
+val SonicPink = Color(0xFFFF77AB)
+val SonicCyan = Color(0xFF77E5DB)
+val SonicSubtle = Color(0xFFA9A8BB)
+private val heroBrush = Brush.linearGradient(listOf(Color(0xFF38305E), Color(0xFF262241), Color(0xFF151D33)))
+
+@Composable
+fun CoverArt(url: String, modifier: Modifier = Modifier, radius: Int = 14) {
+    Box(modifier.clip(RoundedCornerShape(radius.dp))
+        .background(Brush.linearGradient(listOf(Color(0xFF5A3C89), Color(0xFF232D4D), Color(0xFF226564)))),
+        contentAlignment = Alignment.Center) {
+        if (url.isNotBlank()) {
+            AsyncImage(model = url, contentDescription = "Cover artwork",
+                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else {
+            Icon(Icons.Default.GraphicEq, contentDescription = null, tint = Color.White.copy(alpha = .85f),
+                modifier = Modifier.fillMaxSize(.38f))
+        }
+    }
+}
+
+@Composable
+fun SonicHero(onMix: () -> Unit, onDiscover: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
+        .background(heroBrush).border(1.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(26.dp))
+        .padding(20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.clip(CircleShape).background(SonicCyan.copy(alpha = .14f))
+                .padding(horizontal = 12.dp, vertical = 6.dp)) {
+                Text("✦  YOUR DAILY SOUNDTRACK", color = SonicCyan,
+                    fontSize = 10.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("Find your\nfrequency.", color = Color.White, fontSize = 31.sp,
+            lineHeight = 35.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.2).sp)
+        Spacer(Modifier.height(7.dp))
+        Text("Fresh discoveries. Your favorites. One place.", color = Color(0xFFD5CEE9),
+            fontSize = 13.sp, lineHeight = 19.sp)
+        Spacer(Modifier.height(20.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(onClick = onMix, shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = SonicCyan, contentColor = SonicInk)) {
+                Icon(Icons.Default.PlayArrow, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Play my mix", fontWeight = FontWeight.Bold)
+            }
+            OutlinedButton(onClick = onDiscover, shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = .38f))) {
+                Icon(Icons.Default.AutoAwesome, null, Modifier.size(16.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("Explore", color = Color.White)
+            }
+        }
+    }
+}
+
+@Composable
+fun SonicQuickCollections(onLiked: () -> Unit, onOffline: () -> Unit, onPlaylists: () -> Unit) {
+    Column {
+        Text("Your space", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SonicCollection("Liked songs", "Your favorites", SonicPink, Icons.Default.Favorite,
+                Modifier.weight(1f), onLiked)
+            SonicCollection("Offline", "Play anywhere", SonicCyan, Icons.Default.Download,
+                Modifier.weight(1f), onOffline)
+            SonicCollection("Playlists", "Your mixes", SonicViolet, Icons.Default.LibraryMusic,
+                Modifier.weight(1f), onPlaylists)
+        }
+    }
+}
+
+@Composable
+private fun SonicCollection(title: String, subtitle: String, accent: Color,
+                            icon: androidx.compose.ui.graphics.vector.ImageVector,
+                            modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.clip(RoundedCornerShape(18.dp)).background(SonicSurface)
+        .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 14.dp)) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp))
+            .background(accent.copy(alpha = .16f)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = accent, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(title, color = Color.White, fontSize = 12.sp,
+            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(subtitle, color = SonicSubtle, fontSize = 10.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+fun SonicMiniPlayer(track: Track, playing: Boolean, progress: Float,
+                    liked: Boolean, onOpen: () -> Unit, onFavorite: () -> Unit,
+                    onPlayPause: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp)
+        .clip(RoundedCornerShape(18.dp))
+        .background(Brush.horizontalGradient(listOf(Color(0xFF383052), Color(0xFF242C40))))
+        .border(1.dp, Color.White.copy(alpha = .09f), RoundedCornerShape(18.dp))) {
+        Row(Modifier.fillMaxWidth().clickable(onClick = onOpen)
+            .padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            CoverArt(track.artwork, Modifier.size(44.dp), radius = 11)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(track.artist, color = SonicSubtle, fontSize = 11.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton(onClick = onFavorite, modifier = Modifier.size(38.dp)) {
+                Icon(if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    contentDescription = "Favorite", tint = if (liked) SonicPink else Color.White,
+                    modifier = Modifier.size(20.dp))
+            }
+            IconButton(onClick = onPlayPause, modifier = Modifier.size(38.dp)) {
+                Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    contentDescription = "Play or pause", tint = Color.White, modifier = Modifier.size(27.dp))
+            }
+        }
+        LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth().height(2.dp),
+            color = SonicCyan, trackColor = Color.White.copy(alpha = .08f),
+            gapSize = 0.dp, drawStopIndicator = {})
+    }
+}
+
+@Composable
+fun SonicTrackRow(track: Track, favorite: Boolean, onPlay: () -> Unit,
+                  onFavorite: () -> Unit, onDownload: (() -> Unit)? = null,
+                  onDelete: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)
+        .clip(RoundedCornerShape(15.dp)).background(SonicSurface)
+        .padding(start = 9.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.clickable(onClick = onPlay)) {
+            CoverArt(track.artwork, Modifier.size(52.dp), radius = 11)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f).clickable(onClick = onPlay)) {
+            Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${track.artist}  ·  ${track.source}", color = SonicSubtle,
+                fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (onDownload != null) {
+            IconButton(onClick = onDownload, modifier = Modifier.size(37.dp)) {
+                Icon(Icons.Default.Download, "Save offline", tint = SonicCyan,
+                    modifier = Modifier.size(19.dp))
+            }
+        }
+        if (onDelete != null) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(37.dp)) {
+                Icon(Icons.Default.DeleteOutline, "Delete downloaded file", tint = SonicSubtle,
+                    modifier = Modifier.size(19.dp))
+            }
+        }
+        IconButton(onClick = onFavorite, modifier = Modifier.size(38.dp)) {
+            Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                "Favorite", tint = if (favorite) SonicPink else SonicSubtle,
+                modifier = Modifier.size(19.dp))
+        }
+        IconButton(onClick = onPlay, modifier = Modifier.size(34.dp)) {
+            Icon(Icons.Default.PlayArrow, "Play", tint = Color.White,
+                modifier = Modifier.size(22.dp))
+        }
+    }
+}
+
+@Composable
+fun SonicPlayerArt(track: Track) {
+    Box(Modifier.fillMaxWidth().aspectRatio(1f)
+        .padding(horizontal = 18.dp).shadow(24.dp, RoundedCornerShape(26.dp))) {
+        CoverArt(track.artwork, Modifier.fillMaxSize(), radius = 26)
+    }
+}
