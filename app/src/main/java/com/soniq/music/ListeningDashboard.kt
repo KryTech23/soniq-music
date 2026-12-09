@@ -17,13 +17,12 @@ fun ListeningDashboard(engine: ListeningEngine, favorites: List<Track>, history:
         Text("All events and statistics are stored on your phone.",
             style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("All time", "Week", "Artists", "Hours").forEachIndexed { i, name ->
-                if (selected == i) Button(onClick = { selected = i },
-                    contentPadding = PaddingValues(horizontal = 8.dp)) { Text(name) }
-                else OutlinedButton(onClick = { selected = i },
-                    contentPadding = PaddingValues(horizontal = 8.dp)) { Text(name) }
-            }
+        ScrollableTabRow(selectedTabIndex = selected, edgePadding = 0.dp) {
+            listOf("All time", "Week", "Month", "Year", "Artists", "Hours")
+                .forEachIndexed { index, label ->
+                    Tab(selected = selected == index,
+                        onClick = { selected = index }, text = { Text(label) })
+                }
         }
         Spacer(Modifier.height(12.dp))
         when (selected) {
@@ -51,13 +50,51 @@ fun ListeningDashboard(engine: ListeningEngine, favorites: List<Track>, history:
                 Text("Listening sessions: ${recent.size}")
                 Text("Completion rate: ${if (recent.isEmpty()) 0 else recent.count { it.completed } * 100 / recent.size}%")
             }
-            2 -> LazyColumn {
+            2, 3 -> {
+                val calendar = java.util.Calendar.getInstance()
+                if (selected == 2) {
+                    calendar.set(java.util.Calendar.DAY_OF_MONTH, 1)
+                    calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
+                    calendar.set(java.util.Calendar.MINUTE, 0)
+                    calendar.set(java.util.Calendar.SECOND, 0)
+                    calendar.set(java.util.Calendar.MILLISECOND, 0)
+                } else {
+                    calendar.set(java.util.Calendar.MONTH, 0)
+                    calendar.set(java.util.Calendar.DAY_OF_MONTH, 1)
+                    calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
+                    calendar.set(java.util.Calendar.MINUTE, 0)
+                    calendar.set(java.util.Calendar.SECOND, 0)
+                    calendar.set(java.util.Calendar.MILLISECOND, 0)
+                }
+                val scoped = events.filter { it.timestamp >= calendar.timeInMillis }
+                val minutes = scoped.sumOf { it.listenedMs } / 60000L
+                Text(if (selected == 2) "This month" else "This year",
+                    style = MaterialTheme.typography.titleMedium)
+                Text("$minutes listening minutes")
+                Text("${scoped.count { it.completed }} completed songs")
+                Text("${scoped.map { it.artist }.distinct().size} different artists")
+                Spacer(Modifier.height(12.dp))
+                Text("Your most-listened artists", style = MaterialTheme.typography.titleSmall)
+                val ranked = scoped.groupBy { it.artist }.toList()
+                    .sortedByDescending { (_, records) -> records.sumOf { it.listenedMs } }
+                    .take(15)
+                LazyColumn {
+                    items(ranked) { item ->
+                        ListItem(
+                            headlineContent = { Text(item.first) },
+                            supportingContent = {
+                                Text("${item.second.sumOf { it.listenedMs } / 60000} minutes")
+                            })
+                    }
+                }
+            }
+            4 -> LazyColumn {
                 items(engine.topArtists().take(30)) { entry ->
                     ListItem(headlineContent = { Text(entry.first) },
                         supportingContent = { Text("${entry.second / 60000} listening minutes") })
                 }
             }
-            3 -> {
+            5 -> {
                 Text("Listening events by local hour", style = MaterialTheme.typography.titleMedium)
                 val hours = engine.listeningHours()
                 LazyColumn {
