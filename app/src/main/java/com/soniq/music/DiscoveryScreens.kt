@@ -41,7 +41,9 @@ fun DiscoverScreen(
     onFavorite: (Track) -> Unit,
     onFetchArtists: () -> Unit,
     working: Boolean,
-    error: String?
+    error: String?,
+    onMood: (String) -> Unit,
+    onSongRadio: (Track) -> Unit
 ) {
     val taste = remember(source, favorites, history, listening.events.size, discovery) {
         TasteEngine(listening, favorites, history)
@@ -69,6 +71,24 @@ fun DiscoverScreen(
         if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Spacer(Modifier.height(14.dp))
+        Text("Smart DJ", style = MaterialTheme.typography.titleMedium)
+        Text("Start a continuous mood-based queue. Matching uses available text metadata.",
+            style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf("Gym", "Drive", "Focus").forEach { mood ->
+                OutlinedButton(onClick = { onMood(mood) },
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    enabled = !working) { Text(mood) }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf("Chill", "Party", "Night").forEach { mood ->
+                OutlinedButton(onClick = { onMood(mood) },
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    enabled = !working) { Text(mood) }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
         Text("Recommended for you · ${ranked.size}", style = MaterialTheme.typography.titleMedium)
         LazyColumn {
             items(ranked, key = { it.id }) { track ->
@@ -77,6 +97,7 @@ fun DiscoverScreen(
                     supportingContent = { Text("${track.artist} · ${track.source}", maxLines = 1) },
                     trailingContent = {
                         Row {
+                            TextButton(onClick = { onSongRadio(track) }) { Text("♫ Radio") }
                             TextButton(onClick = { onFavorite(track) }) { Text("♥") }
                             TextButton(onClick = { onPlay(ranked, track) }) { Text("▶") }
                         }
@@ -95,7 +116,8 @@ fun SettingsScreen(
     onClearCache: () -> Unit,
     onClearHistory: () -> Unit,
     onBackup: () -> Unit,
-    onRestore: () -> Unit
+    onRestore: () -> Unit,
+    onAudioFx: () -> Unit
 ) {
     var confirmClear by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
@@ -119,6 +141,7 @@ fun SettingsScreen(
         Spacer(Modifier.height(6.dp))
         OutlinedButton(onClick = onBackup) { Text("Export full library backup") }
         OutlinedButton(onClick = onRestore) { Text("Restore full library backup") }
+        OutlinedButton(onClick = onAudioFx) { Text("Open sound studio equalizer") }
         OutlinedButton(onClick = { confirmClear = true }) { Text("Clear listening analytics") }
         Spacer(Modifier.height(8.dp))
         Text("Audio quality follows the selected provider and its available stream. " +

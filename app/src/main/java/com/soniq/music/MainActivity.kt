@@ -227,6 +227,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var analytics: ListeningEngine
     private lateinit var offline: OfflineLibrary
     private lateinit var settings: SoniqSettings
+    private lateinit var sound: AudioFxSettings
     private var listenedMs = 0L
     private var lastPlaybackMark = 0L
     private var completedLogged = false
@@ -260,6 +261,7 @@ class MainActivity : ComponentActivity() {
         analytics = ListeningEngine(this)
         offline = OfflineLibrary(this)
         settings = SoniqSettings(this)
+        sound = AudioFxSettings(this)
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         controllerFuture = MediaController.Builder(this, token).buildAsync()
         controllerFuture?.addListener({
@@ -555,10 +557,8 @@ class MainActivity : ComponentActivity() {
                             }) { Text(if (sleep == 0) "Sleep timer" else "Sleep ${sleep}m") }
                             Spacer(Modifier.width(10.dp))
                             OutlinedButton(onClick = {
-                                val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
-                                intent.putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
-                                if (intent.resolveActivity(packageManager) != null) startActivity(intent)
-                                else playbackError = "No system equalizer found."
+                                expandedPlayer = false
+                                selected = 7
                             }) { Text("Equalizer") }
                         }
                         Spacer(Modifier.height(20.dp))
@@ -726,7 +726,49 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             working = recommending,
-                            error = recommendationError
+                            error = recommendationError,
+                            onMood = { mood ->
+                                scope.launch {
+                                    recommending = true
+                                    recommendationError = null
+                                    val phrase = when(mood) {
+                                        "Gym" -> "workout electronic"
+                                        "Drive" -> "driving indie"
+                                        "Focus" -> "ambient instrumental"
+                                        "Chill" -> "chill lofi"
+                                        "Party" -> "dance party"
+                                        else -> "night jazz"
+                                    }
+                                    val candidates = if (wifiPermitsOnline())
+                                        runCatching { Catalog.audius(phrase) }.getOrDefault(emptyList())
+                                    else emptyList()
+                                    val all = (candidates + results + store.favorites + store.history +
+                                        localTracks + importedTracks).distinctBy { it.id }
+                                    val dj = TasteEngine(analytics, store.favorites, store.history)
+                                        .recommend(all, settings.discovery, 60)
+                                    suggested = dj
+                                    if (dj.isNotEmpty()) playSelection(dj, dj.first())
+                                    else recommendationError = "No tracks available for $mood."
+                                    recommending = false
+                                }
+                            },
+                            onSongRadio = { seed ->
+                                scope.launch {
+                                    recommending = true
+                                    val candidates = if (wifiPermitsOnline())
+                                        runCatching { Catalog.audius(seed.artist) }.getOrDefault(emptyList())
+                                    else emptyList()
+                                    val radio = TasteEngine(analytics, store.favorites, store.history)
+                                        .recommend((candidates + store.favorites + store.history +
+                                            localTracks + importedTracks).distinctBy { it.id },
+                                            settings.discovery, 60)
+                                    if (radio.isNotEmpty()) {
+                                        suggested = radio
+                                        playSelection(radio, radio.first())
+                                    } else recommendationError = "No song radio tracks available."
+                                    recommending = false
+                                }
+                            }
                         )
                         3 -> {
                             Text("Your library", fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -815,8 +857,13 @@ class MainActivity : ComponentActivity() {
                             },
                             onClearHistory = { analytics.clear() },
                             onBackup = { exportLauncher.launch("SONIQ-full-backup.json") },
-                            onRestore = { importLauncher.launch(arrayOf("application/json")) }
+                            onRestore = { importLauncher.launch(arrayOf("application/json")) },
+                            onAudioFx = { selected = 7 }
                         )
+                        7 -> {
+                            TextButton(onClick = { selected = 6 }) { Text("← Settings") }
+                            AudioFxScreen(sound)
+                        }
                     }
                 }
             }
