@@ -27,7 +27,7 @@ class AudioFxSettings(private val context: Context) {
             context.startService(intent)
         }
     }
-    fun setEnabled(value: Boolean) {
+    fun updateEnabled(value: Boolean) {
         enabled = value
         prefs.edit().putBoolean("enabled", value).apply()
         notifyPlayer()
@@ -37,7 +37,7 @@ class AudioFxSettings(private val context: Context) {
         prefs.edit().putInt("band$i", value.coerceIn(-12, 12)).apply()
         notifyPlayer()
     }
-    fun setBass(value: Int) {
+    fun updateBass(value: Int) {
         bass = value.coerceIn(0, 1000)
         prefs.edit().putInt("bass", bass).apply()
         notifyPlayer()
@@ -66,7 +66,7 @@ fun AudioFxScreen(settings: AudioFxSettings) {
         Spacer(Modifier.height(10.dp))
         Row {
             Text("Enable on-device equalizer", modifier = Modifier.weight(1f))
-            Switch(checked = settings.enabled, onCheckedChange = { settings.setEnabled(it) })
+            Switch(checked = settings.enabled, onCheckedChange = { settings.updateEnabled(it) })
         }
         Text("Effects depend on the phone's audio chipset and supported Android audio effects.",
             style = MaterialTheme.typography.bodySmall)
@@ -89,7 +89,7 @@ fun AudioFxScreen(settings: AudioFxSettings) {
         Spacer(Modifier.height(10.dp))
         Text("Bass boost · ${settings.bass / 10}%")
         Slider(value = settings.bass.toFloat(), valueRange = 0f..1000f,
-            onValueChange = { settings.setBass(it.toInt()) })
+            onValueChange = { settings.updateBass(it.toInt()) })
         Spacer(Modifier.height(20.dp))
         Text("For the best quality, use original lossless FLAC audio files. " +
             "A lower-quality source cannot be converted into genuine lossless audio.",
