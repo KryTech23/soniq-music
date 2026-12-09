@@ -36,4 +36,18 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: gradle --no-daemon :app:connectedDebugAndroidTest --stacktrace
+          script: |
+            gradle --no-daemon :app:connectedDebugAndroidTest --stacktrace
+            mkdir -p screenshots
+            adb shell wm size 1440x3120
+            adb shell wm density 512
+            adb shell am start -n com.soniq.music/.MainActivity
+            sleep 4
+            adb exec-out screencap -p > screenshots/soniq-home.png
+      - name: Upload emulator screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SONIQ-Pixel-UI-preview
+          path: screenshots/soniq-home.png
+          if-no-files-found: warn
