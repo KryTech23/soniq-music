@@ -14,4 +14,16 @@ adb shell wm density 512 || true
 adb shell am start -n com.soniq.music/.MainActivity || true
 sleep 5
 adb exec-out screencap -p > screenshots/soniq-home.png || true
+adb shell input tap 422 2860 || true
+sleep 2
+adb exec-out screencap -p > screenshots/soniq-search.png || true
+adb shell input tap 720 2860 || true
+sleep 2
+adb exec-out screencap -p > screenshots/soniq-discover.png || true
+adb shell input tap 1010 2860 || true
+sleep 2
+adb exec-out screencap -p > screenshots/soniq-library.png || true
+adb shell input tap 1300 2860 || true
+sleep 2
+adb exec-out screencap -p > screenshots/soniq-settings.png || true
 exit "$RESULT"
