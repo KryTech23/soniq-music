@@ -15,6 +15,7 @@ import androidx.media3.session.MediaSessionService
  * Foreground-capable media session. Audio effects are attached to the player's own
  * audio-session ID, never the deprecated global output session 0.
  */
+@androidx.media3.common.util.UnstableApi
 class PlaybackService : MediaSessionService() {
     companion object {
         const val ACTION_UPDATE_EFFECTS = "com.soniq.music.UPDATE_EFFECTS"
