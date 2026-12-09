@@ -409,6 +409,16 @@ class MainActivity : ComponentActivity() {
         var recommending by remember { mutableStateOf(false) }
         var recommendationError by remember { mutableStateOf<String?>(null) }
         var expandedPlayer by remember { mutableStateOf(false) }
+        var lyricsOpen by remember { mutableStateOf(false) }
+        var lyricsLoading by remember { mutableStateOf(false) }
+        var lyricsResult by remember { mutableStateOf<LyricsResult?>(null) }
+        var lyricsMessage by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(current?.id) {
+            lyricsOpen = false
+            lyricsResult = null
+            lyricsLoading = false
+            lyricsMessage = null
+        }
         var shuffle by remember { mutableStateOf(false) }
         var repeat by remember { mutableIntStateOf(Player.REPEAT_MODE_OFF) }
         var sleep by remember { mutableIntStateOf(0) }
@@ -660,8 +670,14 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             Spacer(Modifier.height(20.dp))
-                            SonicPlayerArt(current!!, onNext = { skipNext() },
-                                onPrevious = { skipPrevious() })
+                            if (lyricsOpen) {
+                                SoniqLyricsView(lyricsResult, currentPosition, lyricsLoading,
+                                    onSeek = { time -> controller?.seekTo(time) })
+                                lyricsMessage?.let { Text(it, color = SonicSubtle, fontSize = 11.sp) }
+                            } else {
+                                SonicPlayerArt(current!!, onNext = { skipNext() },
+                                    onPrevious = { skipPrevious() })
+                            }
                             Spacer(Modifier.height(32.dp))
                             Text(current!!.title, fontSize = 25.sp, color = Color.White,
                                 fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp,
@@ -732,6 +748,29 @@ class MainActivity : ComponentActivity() {
                                     Icon(Icons.Default.Bedtime, null, Modifier.size(18.dp))
                                     Spacer(Modifier.width(5.dp))
                                     Text(if (sleep == 0) "Sleep timer" else "Sleep ${sleep}m")
+                                }
+                                TextButton(onClick = {
+                                    lyricsOpen = !lyricsOpen
+                                    val song = current
+                                    if (lyricsOpen && lyricsResult == null && song != null) {
+                                        scope.launch {
+                                            lyricsLoading = true
+                                            lyricsMessage = null
+                                            try {
+                                                lyricsResult = LyricLookup.search(song)
+                                                if (lyricsResult == null) lyricsMessage =
+                                                    "No matching lyrics were found."
+                                            } catch (e: Exception) {
+                                                lyricsMessage = "Lyrics lookup unavailable"
+                                            } finally {
+                                                lyricsLoading = false
+                                            }
+                                        }
+                                    }
+                                }) {
+                                    Icon(Icons.Default.MusicNote, null, Modifier.size(18.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(if (lyricsOpen) "Artwork" else "Lyrics")
                                 }
                                 TextButton(onClick = { expandedPlayer = false; selected = 7 }) {
                                     Icon(Icons.Default.Equalizer, null, Modifier.size(18.dp))
