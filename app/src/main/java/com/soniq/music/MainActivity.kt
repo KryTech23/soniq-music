@@ -633,7 +633,7 @@ class MainActivity : ComponentActivity() {
                             Spacer(Modifier.height(14.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Button(onClick = {
-                                    val songs = TasteEngine(analytics, store.favorites, store.history)
+                                    val songs = TasteEngine(analytics, store.favorites, store.history, weights = settings.weights)
                                         .recommend((store.favorites + store.history + localTracks +
                                             importedTracks + results + suggested).distinctBy { it.id },
                                             settings.discovery)
@@ -682,7 +682,7 @@ class MainActivity : ComponentActivity() {
                             Spacer(Modifier.height(10.dp))
                             val allHome = (store.favorites + store.history + results +
                                 suggested + localTracks + importedTracks).distinctBy { it.id }
-                            val taste = TasteEngine(analytics, store.favorites, store.history)
+                            val taste = TasteEngine(analytics, store.favorites, store.history, weights = settings.weights)
                             val rec = when(homeMode) {
                                 1 -> allHome.sortedByDescending { song ->
                                     analytics.events.count { it.trackId == song.id }
@@ -781,6 +781,7 @@ class MainActivity : ComponentActivity() {
                             history = store.history,
                             listening = analytics,
                             discovery = settings.discovery,
+                            weights = settings.weights,
                             updateDiscovery = { settings.updateDiscoveryPreference(it) },
                             onPlay = { all, track -> playSelection(all, track) },
                             onFavorite = { store.toggleFavorite(it) },
@@ -790,7 +791,7 @@ class MainActivity : ComponentActivity() {
                                 } else scope.launch {
                                     recommending = true
                                     recommendationError = null
-                                    val seeds = TasteEngine(analytics, store.favorites, store.history)
+                                    val seeds = TasteEngine(analytics, store.favorites, store.history, weights = settings.weights)
                                         .topArtistSeeds().take(3)
                                     val discovered = mutableListOf<Track>()
                                     for (seed in seeds) {
@@ -824,7 +825,7 @@ class MainActivity : ComponentActivity() {
                                     else emptyList()
                                     val all = (candidates + results + store.favorites + store.history +
                                         localTracks + importedTracks).distinctBy { it.id }
-                                    val dj = TasteEngine(analytics, store.favorites, store.history)
+                                    val dj = TasteEngine(analytics, store.favorites, store.history, weights = settings.weights)
                                         .recommend(all, settings.discovery, 60)
                                     suggested = dj
                                     if (dj.isNotEmpty()) playSelection(dj, dj.first())
@@ -838,7 +839,7 @@ class MainActivity : ComponentActivity() {
                                     val candidates = if (wifiPermitsOnline())
                                         runCatching { Catalog.audius(seed.artist, settings.dataSaver) }.getOrDefault(emptyList())
                                     else emptyList()
-                                    val radio = TasteEngine(analytics, store.favorites, store.history)
+                                    val radio = TasteEngine(analytics, store.favorites, store.history, weights = settings.weights)
                                         .recommend((candidates + store.favorites + store.history +
                                             localTracks + importedTracks).distinctBy { it.id },
                                             settings.discovery, 60)

@@ -14,6 +14,8 @@ import androidx.compose.ui.unit.dp
 /** Preferences are local. The disclosure explicitly names unimplemented DSP features. */
 class SoniqSettings(context: Context) {
     private val prefs = context.getSharedPreferences("soniq_settings", Context.MODE_PRIVATE)
+    var weights by mutableStateOf(listOf(35,25,15,10,10,5).mapIndexed { i, v -> prefs.getInt("weight$i", v) })
+        private set
     var discovery by mutableIntStateOf(prefs.getInt("discovery", 30))
         private set
     var preferredProvider by mutableStateOf(prefs.getString("provider", "Audius") ?: "Audius")
@@ -23,6 +25,17 @@ class SoniqSettings(context: Context) {
     var limitMobileData by mutableStateOf(prefs.getBoolean("wifiOnly", false))
         private set
     fun updateDiscoveryPreference(value: Int) { discovery = value; prefs.edit().putInt("discovery", value).apply() }
+    fun setWeight(index: Int, value: Int) {
+        if (index !in 0..5) return
+        weights = weights.mapIndexed { i, current -> if (i == index) value.coerceIn(0, 100) else current }
+        prefs.edit().putInt("weight$index", value.coerceIn(0, 100)).apply()
+    }
+    fun resetWeights() {
+        weights = listOf(35,25,15,10,10,5)
+        val edit = prefs.edit()
+        weights.forEachIndexed { i, value -> edit.putInt("weight$i", value) }
+        edit.apply()
+    }
     fun setProvider(value: String) {
         preferredProvider = value
         prefs.edit().putString("provider", value).apply()
@@ -38,6 +51,7 @@ fun DiscoverScreen(
     history: List<Track>,
     listening: ListeningEngine,
     discovery: Int,
+    weights: List<Int>,
     updateDiscovery: (Int) -> Unit,
     onPlay: (List<Track>, Track) -> Unit,
     onFavorite: (Track) -> Unit,
@@ -47,10 +61,10 @@ fun DiscoverScreen(
     onMood: (String) -> Unit,
     onSongRadio: (Track) -> Unit
 ) {
-    val taste = remember(source, favorites, history, listening.events.size, discovery) {
-        TasteEngine(listening, favorites, history)
+    val taste = remember(source, favorites, history, listening.events.size, discovery, weights) {
+        TasteEngine(listening, favorites, history, weights = weights)
     }
-    val ranked = remember(source, favorites, history, listening.events.size, discovery) {
+    val ranked = remember(source, favorites, history, listening.events.size, discovery, weights) {
         taste.recommend(source, discovery)
     }
     Column(Modifier.fillMaxSize()) {
@@ -152,6 +166,17 @@ fun SettingsScreen(
         OutlinedButton(onClick = onBackup) { Text("Export full library backup") }
         OutlinedButton(onClick = onRestore) { Text("Restore full library backup") }
         OutlinedButton(onClick = onAudioFx) { Text("Open sound studio equalizer") }
+        Spacer(Modifier.height(10.dp))
+        Text("Recommendation priorities", style = MaterialTheme.typography.titleMedium)
+        Text("Weights are normalized automatically. Higher values matter more.",
+            style = MaterialTheme.typography.bodySmall)
+        listOf("Listening taste","Song similarity","Artists","Genre & mood",
+            "Discovery","Time & context").forEachIndexed { index, label ->
+            Text("$label · ${settings.weights[index]}")
+            Slider(value = settings.weights[index].toFloat(), valueRange = 0f..100f,
+                onValueChange = { settings.setWeight(index, it.toInt()) })
+        }
+        OutlinedButton(onClick = { settings.resetWeights() }) { Text("Reset recommendations") }
         OutlinedButton(onClick = { confirmClear = true }) { Text("Clear listening analytics") }
         Spacer(Modifier.height(8.dp))
         Text("Audio quality follows the selected provider and its available stream. " +

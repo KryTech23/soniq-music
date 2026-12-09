@@ -111,7 +111,8 @@ class TasteEngine(
     private val listening: ListeningEngine,
     private val favorites: List<Track>,
     private val history: List<Track>,
-    private val excludedIds: Set<String> = emptySet()
+    private val excludedIds: Set<String> = emptySet(),
+    private val weights: List<Int> = listOf(35, 25, 15, 10, 10, 5)
 ) {
     private val now = System.currentTimeMillis()
     private val events = listening.events.toList()
@@ -168,12 +169,13 @@ class TasteEngine(
         }.size.coerceAtMost(4).toDouble()
         // Relative rank weights: personal 35%, similarity 25%, artist 15%, genre 10%,
         // discovery 10%, context 5%. Inputs are limited to observed metadata and events.
-        return 0.35 * (familiarity + recency) +
-            0.25 * title +
-            0.15 * artistAffinity +
-            0.10 * genreAffinity +
-            0.10 * (novelty * exploring + familiarity * (1 - exploring)) +
-            0.05 * context
+        val factors = listOf(
+            familiarity + recency, title, artistAffinity, genreAffinity,
+            novelty * exploring + familiarity * (1 - exploring), context
+        )
+        val valid = (0 until 6).map { weights.getOrElse(it) { 0 }.coerceAtLeast(0) }
+        val sum = valid.sum().coerceAtLeast(1)
+        return factors.indices.sumOf { factors[it] * valid[it] / sum }
     }
 
     fun recommend(candidates: List<Track>, discovery: Int = 30, limit: Int = 50): List<Track> {
