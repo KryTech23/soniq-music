@@ -33,7 +33,7 @@ val SonicSubtle = Color(0xFFA9A8BB)
 private val heroBrush = Brush.linearGradient(listOf(Color(0xFF38305E), Color(0xFF262241), Color(0xFF151D33)))
 
 @Composable
-fun CoverArt(url: String, modifier: Modifier = Modifier, radius: Int = 14) {
+fun CoverArt(url: String, modifier: Modifier = Modifier, radius: Int = 14, audioUri: String = "") {
     Box(modifier.clip(RoundedCornerShape(radius.dp))
         .background(Brush.linearGradient(listOf(Color(0xFF5A3C89), Color(0xFF232D4D), Color(0xFF226564)))),
         contentAlignment = Alignment.Center) {
@@ -43,6 +43,9 @@ fun CoverArt(url: String, modifier: Modifier = Modifier, radius: Int = 14) {
         } else {
             Icon(Icons.Default.GraphicEq, contentDescription = null, tint = Color.White.copy(alpha = .85f),
                 modifier = Modifier.fillMaxSize(.38f))
+            if (audioUri.startsWith("content:") || audioUri.startsWith("file:")) {
+                CachedLocalCover(audioUri, Modifier.fillMaxSize())
+            }
         }
     }
 }
@@ -187,7 +190,7 @@ fun SonicMiniPlayer(track: Track, playing: Boolean, progress: Float,
         Row(Modifier.fillMaxWidth().clickable(onClick = onOpen)
             .padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            CoverArt(track.artwork, Modifier.size(44.dp), radius = 11)
+            CoverArt(track.artwork, Modifier.size(44.dp), radius = 11, audioUri = track.url)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
@@ -221,7 +224,7 @@ fun SonicTrackRow(track: Track, favorite: Boolean, onPlay: () -> Unit,
         .padding(start = 9.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.clickable(onClick = onPlay)) {
-            CoverArt(track.artwork, Modifier.size(52.dp), radius = 11)
+            CoverArt(track.artwork, Modifier.size(52.dp), radius = 11, audioUri = track.url)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f).clickable(onClick = onPlay)) {
@@ -258,6 +261,6 @@ fun SonicTrackRow(track: Track, favorite: Boolean, onPlay: () -> Unit,
 fun SonicPlayerArt(track: Track) {
     Box(Modifier.fillMaxWidth().aspectRatio(1f)
         .padding(horizontal = 18.dp).shadow(24.dp, RoundedCornerShape(26.dp))) {
-        CoverArt(track.artwork, Modifier.fillMaxSize(), radius = 26)
+        CoverArt(track.artwork, Modifier.fillMaxSize(), radius = 26, audioUri = track.url)
     }
 }
