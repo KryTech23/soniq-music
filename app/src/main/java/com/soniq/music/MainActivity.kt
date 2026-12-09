@@ -437,8 +437,11 @@ class MainActivity : ComponentActivity() {
                 loading = true
                 error = null
                 val response = runCatching {
-                    if (searchProvider == "Audius") Catalog.audius(query)
-                    else Catalog.radio(query)
+                    when (searchProvider) {
+                        "Audius" -> Catalog.audius(query)
+                        "Archive" -> PublicDomainCatalog.search(query)
+                        else -> Catalog.radio(query)
+                    }
                 }
                 response.onSuccess { results = it }
                     .onFailure { error = it.message ?: "Couldn't reach the music source"; results = emptyList() }
@@ -634,11 +637,11 @@ class MainActivity : ComponentActivity() {
                             Spacer(Modifier.height(10.dp))
                             run {
                                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                                    listOf("Audius", "Radio").forEachIndexed { i, p ->
+                                    listOf("Audius", "Radio", "Archive").forEachIndexed { i, p ->
                                         SegmentedButton(
                                             selected = searchProvider == p,
                                             onClick = { searchProvider = p; results = emptyList() },
-                                            shape = SegmentedButtonDefaults.itemShape(i, 2)
+                                            shape = SegmentedButtonDefaults.itemShape(i, 3)
                                         ) { Text(p) }
                                     }
                                 }
@@ -646,7 +649,8 @@ class MainActivity : ComponentActivity() {
                             OutlinedTextField(
                                 value = query, onValueChange = { query = it },
                                 label = { Text(if (searchProvider == "Radio")
-                                    "Station name or genre" else "Track, artist or genre") },
+                                    "Station name or genre" else if (searchProvider == "Archive")
+                                    "Public-domain music or artist" else "Track, artist or genre") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -670,8 +674,23 @@ class MainActivity : ComponentActivity() {
                             LazyColumn(Modifier.weight(1f)) {
                                 items(results, key = { it.id }) { track ->
                                     TrackRow(track, store.isFavorite(track),
-                                        onPlay = { start(track) },
-                                        onFavorite = { store.toggleFavorite(track) })
+                                        onPlay = { playSelection(results, track) },
+                                        onFavorite = { store.toggleFavorite(track) },
+                                        onDownload = if (track.source == "Public domain archive") ({
+                                            scope.launch {
+                                                error = "Downloading authorized public-domain audio..."
+                                                val attempt = withContext(Dispatchers.IO) {
+                                                    runCatching { offline.savePublicDomain(track) }
+                                                }
+                                                attempt.onSuccess {
+                                                    importedTracks = offline.tracks()
+                                                    storageSize = offline.storageBytes()
+                                                    error = "Saved offline: ${it.title}"
+                                                }.onFailure {
+                                                    error = "Download failed: ${it.message}"
+                                                }
+                                            }
+                                        }) else null)
                                 }
                             }
                         }
@@ -812,7 +831,7 @@ private fun SectionLabel(title: String) {
 }
 
 @Composable
-private fun TrackRow(track: Track, favorite: Boolean, onPlay: () -> Unit, onFavorite: () -> Unit) {
+private fun TrackRow(track: Track, favorite: Boolean, onPlay: () -> Unit, onFavorite: () -> Unit, onDownload: (() -> Unit)? = null) {
     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
         .background(Surface, RoundedCornerShape(14.dp))
         .padding(horizontal = 12.dp, vertical = 9.dp),
@@ -833,6 +852,7 @@ private fun TrackRow(track: Track, favorite: Boolean, onPlay: () -> Unit, onFavo
             Text("${track.artist} · ${track.source}", fontSize = 11.sp, color = Muted,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (onDownload != null) TextButton(onClick = onDownload) { Text("↓", fontSize = 21.sp) }
         TextButton(onClick = onFavorite) { Text(if (favorite) "♥" else "♡", fontSize = 23.sp) }
         TextButton(onClick = onPlay) { Text("▶", fontSize = 19.sp) }
     }
