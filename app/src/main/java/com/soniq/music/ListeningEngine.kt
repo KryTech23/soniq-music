@@ -114,50 +114,94 @@ class TasteEngine(
     private val excludedIds: Set<String> = emptySet()
 ) {
     private val now = System.currentTimeMillis()
-    private val likedArtists = favorites.groupingBy { it.artist.lowercase() }.eachCount()
-    private val recentArtists = listening.events.groupBy { it.artist.lowercase() }.mapValues { (_, values) ->
-        values.sumOf { e ->
+    private val events = listening.events.toList()
+    private val favoriteIds = favorites.map { it.id }.toSet()
+    private val recentIds = events.map { it.trackId }.toSet()
+    private val favoriteArtists = favorites.groupingBy { it.artist.lowercase() }.eachCount()
+    private val favoriteGenres = favorites.map { it.genre.lowercase() }
+        .filter { it.isNotBlank() }.groupingBy { it }.eachCount()
+    private val likedTitles = favorites.map { it.title.lowercase().split(Regex("\\W+")).toSet() }
+
+    private val artistWeights = events.groupBy { it.artist.lowercase() }.mapValues { (_, plays) ->
+        plays.sumOf { e ->
             val ageDays = (now - e.timestamp).coerceAtLeast(0) / 86_400_000.0
             val freshness = exp(-ageDays / 28.0)
-            val positive = if (e.earlySkip) -2.0 else if (e.completed) 3.0 else 1.0
-            positive * freshness
+            (if (e.earlySkip) -2.0 else if (e.completed) 3.0 else 1.0) * freshness
         }
     }
-    private val listened = listening.events.map { it.trackId }.toSet()
+
+    private fun titleSimilarity(title: String): Double {
+        val tokens = title.lowercase().split(Regex("\\W+")).filter {
+            it.length >= 4 && it !in setOf("remix", "live", "official", "music", "audio")
+        }.toSet()
+        if (tokens.isEmpty()) return 0.0
+        return (likedTitles.maxOfOrNull { known ->
+            val intersection = known.intersect(tokens).size
+            intersection.toDouble() / tokens.size.coerceAtLeast(1)
+        } ?: 0.0).coerceIn(0.0, 1.0)
+    }
 
     fun score(track: Track, discovery: Int): Double {
         val artist = track.artist.lowercase()
-        val affinity = (likedArtists[artist] ?: 0) * 4.0 + (recentArtists[artist] ?: 0.0)
-        val liked = favorites.any { it.id == track.id }
-        val seen = listened.contains(track.id)
-        val familiarity = if (liked) 8.0 else if (seen) 2.0 else 0.0
         val exploring = discovery.coerceIn(0, 100) / 100.0
-        val novelty = if (!seen && !liked) 6.0 * exploring else familiarity * (1 - exploring)
-        val skipPenalty = listening.events.filter { it.trackId == track.id && it.earlySkip }.size * 3.0
+        val listened = recentIds.contains(track.id)
+        val liked = favoriteIds.contains(track.id)
+        val playEvents = events.filter { it.trackId == track.id }
+        val completed = playEvents.count { it.completed }
+        val skips = playEvents.count { it.earlySkip }
+        val familiarity = (if (liked) 6.0 else 0.0) + completed * 1.5 - skips * 4
+        val artistAffinity = (favoriteArtists[artist] ?: 0) * 2.5 +
+            (artistWeights[artist] ?: 0.0)
+        val genreAffinity = if (track.genre.isNotBlank())
+            (favoriteGenres[track.genre.lowercase()] ?: 0) * 2.0 else 0.0
+        val novelty = if (!listened && !liked) 7.0 else 0.0
+        val title = titleSimilarity(track.title) * 3.0
         val recency = history.indexOfFirst { it.id == track.id }
             .let { if (it >= 0) 2.0 / (1 + it) else 0.0 }
-        val radioPenalty = if (track.source == "Radio") 0.5 else 0.0
-        return affinity * 0.65 + novelty + recency - skipPenalty - radioPenalty
+        val currentHour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val context = events.filter { e ->
+            e.artist.equals(track.artist, true) && run {
+                val cal = java.util.Calendar.getInstance()
+                cal.timeInMillis = e.timestamp
+                kotlin.math.abs(cal.get(java.util.Calendar.HOUR_OF_DAY) - currentHour) < 3
+            }
+        }.size.coerceAtMost(4).toDouble()
+        // Relative rank weights: personal 35%, similarity 25%, artist 15%, genre 10%,
+        // discovery 10%, context 5%. Inputs are limited to observed metadata and events.
+        return 0.35 * (familiarity + recency) +
+            0.25 * title +
+            0.15 * artistAffinity +
+            0.10 * genreAffinity +
+            0.10 * (novelty * exploring + familiarity * (1 - exploring)) +
+            0.05 * context
     }
 
     fun recommend(candidates: List<Track>, discovery: Int = 30, limit: Int = 50): List<Track> {
-        val ranked = candidates.distinctBy { it.id }.filterNot { it.id in excludedIds }
-            .sortedByDescending { score(it, discovery) +
-                (it.id.hashCode() and 0xFF) / 10000.0 }
-        val picked = mutableListOf<Track>()
-        val artistCounts = mutableMapOf<String, Int>()
-        for (t in ranked) {
-            val key = t.artist.lowercase()
-            if ((artistCounts[key] ?: 0) >= 3 && picked.size < 15) continue
-            picked.add(t)
-            artistCounts[key] = (artistCounts[key] ?: 0) + 1
-            if (picked.size >= limit) break
+        val unique = candidates.distinctBy { candidate ->
+            val a = candidate.artist.lowercase().replace(Regex("[^a-z0-9]"), "")
+            val t = candidate.title.lowercase()
+                .replace(Regex("\\([^)]*\\)"), "")
+                .replace(Regex("[^a-z0-9]"), "")
+            if (a.isBlank() || t.isBlank()) candidate.id else "$a:$t"
+        }.filterNot { it.id in excludedIds }
+        val ranked = unique.sortedByDescending {
+            score(it, discovery) + (it.id.hashCode() and 255) / 10000.0
         }
-        return picked
+        val selected = mutableListOf<Track>()
+        val artistCount = mutableMapOf<String, Int>()
+        ranked.forEach { track ->
+            val artist = track.artist.lowercase()
+            if ((artistCount[artist] ?: 0) < 3 || selected.size >= 15) {
+                selected.add(track)
+                artistCount[artist] = (artistCount[artist] ?: 0) + 1
+            }
+        }
+        return selected.take(limit)
     }
 
     fun topArtistSeeds(): List<String> =
         (favorites.map { it.artist } + listening.topArtists().map { it.first } +
-            history.map { it.artist }).filter { it.isNotBlank() && it != "Unknown artist" }
+            history.map { it.artist })
+            .filter { it.isNotBlank() && it != "Unknown artist" && it != "Imported" }
             .distinct().take(8)
 }

@@ -87,7 +87,8 @@ object PublicDomainCatalog {
             val stream = "https://archive.org/download/${enc(identifier)}/$file"
             list += Track("archive:${identifier}:${name.hashCode()}",
                 trackTitle.take(130).ifBlank { title }, creator, stream,
-                "Public domain archive", artwork = "https://archive.org/services/img/${enc(identifier)}")
+                "Public domain archive", artwork = "https://archive.org/services/img/${enc(identifier)}",
+                genre = metadata.optString("subject").substringBefore(","))
             if (list.size >= 8) break
         }
         return list

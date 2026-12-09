@@ -72,7 +72,9 @@ data class Track(
     val url: String,
     val source: String,
     val artwork: String = "",
-    val durationMs: Long = 0
+    val durationMs: Long = 0,
+    val genre: String = "",
+    val releasedAt: Long = 0
 )
 
 class MusicStore(context: Context) {
@@ -87,7 +89,8 @@ class MusicStore(context: Context) {
         List(array.length()) { i ->
             val j = array.getJSONObject(i)
             Track(j.optString("id"), j.optString("title"), j.optString("artist"),
-                j.optString("url"), j.optString("source"), j.optString("artwork"), j.optLong("duration"))
+                j.optString("url"), j.optString("source"), j.optString("artwork"), j.optLong("duration"),
+                j.optString("genre"), j.optLong("releasedAt"))
         }
     }.getOrDefault(emptyList())
 
@@ -96,7 +99,8 @@ class MusicStore(context: Context) {
         tracks.forEach {
             a.put(JSONObject().put("id", it.id).put("title", it.title)
                 .put("artist", it.artist).put("url", it.url).put("source", it.source)
-                .put("artwork", it.artwork).put("duration", it.durationMs))
+                .put("artwork", it.artwork).put("duration", it.durationMs)
+                .put("genre", it.genre).put("releasedAt", it.releasedAt))
         }
         prefs.edit().putString(key, a.toString()).apply()
     }
@@ -120,7 +124,8 @@ class MusicStore(context: Context) {
         fun readTracks(arr: JSONArray): List<Track> = (0 until arr.length()).map { i ->
             val t = arr.getJSONObject(i)
             Track(t.optString("id"), t.optString("title"), t.optString("artist"),
-                t.optString("url"), t.optString("source"), t.optString("artwork"), t.optLong("duration"))
+                t.optString("url"), t.optString("source"), t.optString("artwork"), t.optLong("duration"),
+                t.optString("genre"), t.optLong("releasedAt"))
         }
         val newFavorites = readTracks(root.getJSONArray("favorites"))
         val newHistory = readTracks(root.getJSONArray("history"))
@@ -170,7 +175,10 @@ object Catalog {
                 t.optJSONObject("user")?.optString("name", "Unknown artist") ?: "Unknown artist",
                 "https://discoveryprovider.audius.co/v1/tracks/$id/stream?app_name=SONIQ",
                 "Audius", t.optJSONObject("artwork")?.optString("480x480", "") ?: "",
-                t.optLong("duration") * 1000)
+                t.optLong("duration") * 1000,
+                genre = t.optString("genre"),
+                releasedAt = runCatching { java.time.Instant.parse(
+                    t.optString("created_at")).toEpochMilli() }.getOrDefault(0L))
         }
     }
 
@@ -186,7 +194,7 @@ object Catalog {
                 t.optString("name", "Radio").trim(),
                 listOf(t.optString("country"), t.optString("tags").split(",").firstOrNull().orEmpty())
                     .filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Live radio" },
-                stream, "Radio", t.optString("favicon"))
+                stream, "Radio", t.optString("favicon"), genre = t.optString("tags").substringBefore(","))
         }
     }
 

@@ -25,10 +25,11 @@ class PlaylistStore(context: Context) {
     private fun encode(t: Track) = JSONObject().put("id", t.id).put("title", t.title)
         .put("artist", t.artist).put("url", t.url).put("source", t.source)
         .put("artwork", t.artwork).put("duration", t.durationMs)
+        .put("genre", t.genre).put("releasedAt", t.releasedAt)
 
     private fun decode(j: JSONObject) = Track(j.optString("id"), j.optString("title"),
         j.optString("artist"), j.optString("url"), j.optString("source"),
-        j.optString("artwork"), j.optLong("duration"))
+        j.optString("artwork"), j.optLong("duration"), j.optString("genre"), j.optLong("releasedAt"))
 
     private fun read(): List<ListEntry> = runCatching {
         val array = JSONArray(prefs.getString("playlists", "[]"))

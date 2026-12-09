@@ -19,7 +19,8 @@ class OfflineLibrary(private val context: Context) {
             val j = array.getJSONObject(i)
             val file = File(folder, j.optString("filename"))
             Track(j.optString("id"), j.optString("title"), j.optString("artist"),
-                Uri.fromFile(file).toString(), "Offline file")
+                Uri.fromFile(file).toString(), "Offline file",
+                genre = j.optString("genre"))
         }.filter { File(Uri.parse(it.url).path ?: "").exists() }
     }.getOrDefault(emptyList())
 
@@ -28,7 +29,8 @@ class OfflineLibrary(private val context: Context) {
         tracks.forEach {
             val uri = Uri.parse(it.url)
             array.put(JSONObject().put("id", it.id).put("title", it.title)
-                .put("artist", it.artist).put("filename", File(uri.path ?: "").name))
+                .put("artist", it.artist).put("filename", File(uri.path ?: "").name)
+                .put("genre", it.genre))
         }
         prefs.edit().putString("tracks", array.toString()).apply()
     }
@@ -63,8 +65,20 @@ class OfflineLibrary(private val context: Context) {
                         file.outputStream().use { output -> input.copyTo(output, 65536) }
                     } ?: throw IllegalStateException("Cannot open file")
                     if (file.length() == 0L) throw IllegalStateException("Empty file")
-                    all += Track("import:$id", display.substringBeforeLast('.'),
-                        "Imported", Uri.fromFile(file).toString(), "Offline file")
+                    val meta = runCatching {
+                        val retriever = android.media.MediaMetadataRetriever()
+                        retriever.setDataSource(file.absolutePath)
+                        val title = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE)
+                        val artist = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                        val genre = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_GENRE)
+                        retriever.release()
+                        Triple(title, artist, genre)
+                    }.getOrNull()
+                    all += Track("import:$id",
+                        meta?.first?.takeIf { it.isNotBlank() } ?: display.substringBeforeLast('.'),
+                        meta?.second?.takeIf { it.isNotBlank() } ?: "Imported",
+                        Uri.fromFile(file).toString(), "Offline file",
+                        genre = meta?.third.orEmpty())
                     done++
                 } catch (ex: Exception) {
                     file.delete()
