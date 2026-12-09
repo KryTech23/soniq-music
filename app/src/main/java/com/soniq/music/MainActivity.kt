@@ -537,6 +537,25 @@ class MainActivity : ComponentActivity() {
                         Text("YOUR MUSIC, YOUR WAY", color = Muted, fontSize = 10.sp)
                     }
                     Spacer(Modifier.height(15.dp))
+                    pendingDelete?.let { item ->
+                        AlertDialog(
+                            onDismissRequest = { pendingDelete = null },
+                            title = { Text("Remove offline audio?") },
+                            text = { Text("Delete ${item.title} from SONIQ's private offline folder?") },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    if (offline.remove(item)) {
+                                        importedTracks = offline.tracks()
+                                        storageSize = offline.storageBytes()
+                                    }
+                                    pendingDelete = null
+                                }) { Text("Remove") }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
+                            }
+                        )
+                    }
                     playbackError?.let { Text(it, color = Color(0xFFFFAAAA)) }
                     if (expandedPlayer && current != null) {
                         TextButton(onClick = { expandedPlayer = false }) { Text("← Back") }
@@ -884,15 +903,10 @@ class MainActivity : ComponentActivity() {
                                 items(visible, key = { it.id }) { track ->
                                     TrackRow(track, store.isFavorite(track),
                                         onPlay = { playSelection(visible, track) },
-                                        onFavorite = {
-                                            if (libraryView == 2) {
-                                                if (offline.remove(track)) {
-                                                    importedTracks = offline.tracks()
-                                                    storageSize = offline.storageBytes()
-                                                    error = "Removed from private offline library"
-                                                }
-                                            } else store.toggleFavorite(track)
-                                        })
+                                        onFavorite = { store.toggleFavorite(track) },
+                                        onDelete = if (libraryView == 2) ({
+                                            pendingDelete = track
+                                        }) else null)
                                 }
                             }
                         }
@@ -938,7 +952,7 @@ private fun SectionLabel(title: String) {
 }
 
 @Composable
-private fun TrackRow(track: Track, favorite: Boolean, onPlay: () -> Unit, onFavorite: () -> Unit, onDownload: (() -> Unit)? = null) {
+private fun TrackRow(track: Track, favorite: Boolean, onPlay: () -> Unit, onFavorite: () -> Unit, onDownload: (() -> Unit)? = null, onDelete: (() -> Unit)? = null) {
     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
         .background(Surface, RoundedCornerShape(14.dp))
         .padding(horizontal = 12.dp, vertical = 9.dp),
@@ -960,6 +974,7 @@ private fun TrackRow(track: Track, favorite: Boolean, onPlay: () -> Unit, onFavo
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (onDownload != null) TextButton(onClick = onDownload) { Text("↓", fontSize = 21.sp) }
+        if (onDelete != null) TextButton(onClick = onDelete) { Text("✕", fontSize = 17.sp) }
         TextButton(onClick = onFavorite) { Text(if (favorite) "♥" else "♡", fontSize = 23.sp) }
         TextButton(onClick = onPlay) { Text("▶", fontSize = 19.sp) }
     }
