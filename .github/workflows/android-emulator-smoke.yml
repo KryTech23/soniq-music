@@ -37,17 +37,22 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
-            gradle --no-daemon :app:connectedDebugAndroidTest --stacktrace
             mkdir -p screenshots
-            adb shell wm size 1440x3120
-            adb shell wm density 512
-            adb shell am start -n com.soniq.music/.MainActivity
+            adb logcat -c || true
+            set +e
+            gradle --no-daemon :app:connectedDebugAndroidTest --stacktrace
+            TEST_RESULT=$?
+            adb logcat -d -v threadtime > screenshots/emulator-logcat.txt || true
+            adb shell wm size 1440x3120 || true
+            adb shell wm density 512 || true
+            adb shell am start -n com.soniq.music/.MainActivity || true
             sleep 4
-            adb exec-out screencap -p > screenshots/soniq-home.png
+            adb exec-out screencap -p > screenshots/soniq-home.png || true
+            exit $TEST_RESULT
       - name: Upload emulator screenshot
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: SONIQ-Pixel-UI-preview
-          path: screenshots/soniq-home.png
+          path: screenshots/
           if-no-files-found: warn
