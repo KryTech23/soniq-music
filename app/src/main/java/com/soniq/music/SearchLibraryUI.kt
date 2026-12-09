@@ -57,7 +57,17 @@ fun MusicSearchScreen(
                 unfocusedContainerColor = SonicSurface
             )
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("SEARCH IN", color = SonicSubtle, fontSize = 10.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+                modifier = Modifier.weight(1f))
+            TextButton(onClick = search, enabled = query.isNotBlank()) {
+                Text("Search now")
+                Spacer(Modifier.width(4.dp))
+                Icon(Icons.Default.ArrowForward, null, Modifier.size(17.dp))
+            }
+        }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(listOf("Audius","Radio","Archive")) { name ->
                 FilterChip(selected = provider == name, onClick = { onProvider(name) },
@@ -162,13 +172,25 @@ fun MusicLibraryScreen(
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f)) {
-                SonicFeatureCard("Playlists", "Your collections", SonicViolet,
-                    Icons.Default.QueueMusic, onPlaylists)
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(17.dp))
+                .background(SonicSurface).clickable(onClick = onPlaylists)
+                .padding(13.dp)) {
+                Icon(Icons.Default.QueueMusic, "Playlists", tint = SonicViolet,
+                    modifier = Modifier.size(23.dp))
+                Spacer(Modifier.height(9.dp))
+                Text("Playlists", color = Color.White,
+                    fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text("Your collections", color = SonicSubtle, fontSize = 11.sp)
             }
-            Box(Modifier.weight(1f)) {
-                SonicFeatureCard("Your stats", "Music insights", SonicPink,
-                    Icons.Default.BarChart, onStats)
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(17.dp))
+                .background(SonicSurface).clickable(onClick = onStats)
+                .padding(13.dp)) {
+                Icon(Icons.Default.BarChart, "Music insights", tint = SonicPink,
+                    modifier = Modifier.size(23.dp))
+                Spacer(Modifier.height(9.dp))
+                Text("Your stats", color = Color.White,
+                    fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text("Listening insights", color = SonicSubtle, fontSize = 11.sp)
             }
         }
         Spacer(Modifier.height(12.dp))
