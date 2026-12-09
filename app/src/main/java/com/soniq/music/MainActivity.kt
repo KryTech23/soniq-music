@@ -29,6 +29,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -506,9 +507,10 @@ class MainActivity : ComponentActivity() {
         )) {
             Scaffold(
                 containerColor = Background,
+                contentWindowInsets = WindowInsets.safeDrawing,
                 bottomBar = {
                     if (!expandedPlayer) {
-                        Column(Modifier.fillMaxWidth().background(Background)) {
+                        Column(Modifier.fillMaxWidth().background(Background).navigationBarsPadding()) {
                             current?.let { track ->
                                 SonicMiniPlayer(
                                     track = track,
@@ -523,7 +525,8 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                             NavigationBar(containerColor = Background, tonalElevation = 0.dp,
-                                modifier = Modifier.height(80.dp)) {
+                                windowInsets = WindowInsets(0, 0, 0, 0),
+                                modifier = Modifier.fillMaxWidth().height(80.dp)) {
                                 navigation.forEachIndexed { i, title ->
                                     val selectedTab = selected == destinations[i]
                                     NavigationBarItem(
@@ -556,7 +559,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             ) { padding ->
-                Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp)) {
+                Column(Modifier.fillMaxSize().padding(padding).clipToBounds().padding(horizontal = 18.dp)) {
                     if (!expandedPlayer) {
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

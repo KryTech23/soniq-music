@@ -2,6 +2,7 @@ package com.soniq.music
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -131,7 +132,7 @@ fun MusicSearchScreen(
                 )
             }
             LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
                 contentPadding = PaddingValues(top = 4.dp, bottom = 100.dp)
             ) {
