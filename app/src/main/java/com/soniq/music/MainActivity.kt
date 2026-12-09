@@ -225,6 +225,7 @@ object Catalog {
     }
 }
 
+@OptIn(coil.annotation.ExperimentalCoilApi::class)
 class MainActivity : ComponentActivity() {
     private var controller by mutableStateOf<MediaController?>(null)
     private var current by mutableStateOf<Track?>(null)

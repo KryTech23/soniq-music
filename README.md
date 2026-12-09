@@ -1,32 +1,68 @@
-# SONIQ Android Music
+# SONIQ — Android Music App
 
-SONIQ is a device-first native Android player, built with Kotlin, Jetpack Compose and Android Media3.
+SONIQ 0.8.0 · Kotlin · Jetpack Compose · Android Media3 · Android 8.0+
 
-**Current version:** 0.4.0 (development build). Built by GitHub Actions; device functionality requires validation.
+Device-first music playback with personal recommendations, compatible free music sources and local storage. The app requires **no sign-up, cloud database, dedicated backend or paid API keys** for its locally stored features.
 
-## What works in code
-- Playback of device music with offline accessibility and MediaStore access.
-- Playback from external free sources: Audius search (public API may require credentials), Radio Browser (availability varies).
-- Background playback via MediaSessionService, media controls, Bluetooth/headset transport.
-- Player controls: play/pause, skip, seek, shuffle, repeat, 15/30/60-minute sleep timer.
-- Album artwork, favorites, song history, playlists (create/delete/rename/add/remove), JSON backup & restore.
-- Listening events and completion/skip-based personalization, artist affinity, recommendation ranking, discovery slider, artist-driven online discovery.
-- Listening insights (total minutes, weekly listens, top artists and songs, time-of-day patterns).
-- Local-first privacy, no app accounts or app-embedded advertisements.
+## Features implemented
+### Playback
+- On-device MediaStore music scanning and offline playback.
+- MediaSessionService background audio, screen-off playback, Bluetooth transport and lock-screen media controls.
+- Android audio focus and pause when headphones disconnect.
+- Queue playback, seek controls, next/previous, intelligent shuffle, repeat-one/repeat-all, and sleep timer (15/30/60 minutes).
+- Accurate audio format info from Media3's selected audio track, where exposed by a provider.
+- Native audio effects via Android Equalizer and BassBoost (5 bands mapped to the device's available bands), several presets and user controls.
+- MP3, AAC, WAV, FLAC, OGG, Opus and formats supported by device/Media3; no false claims about lossy audio being lossless.
 
-## Install
-1. Visit [GitHub Actions](https://github.com/KryTech23/soniq-music/actions/workflows/android-apk.yml).
-2. Open the newest **successful** build.
-3. Under **Artifacts**, download **SONIQ-Android-APK** and extract `app-debug.apk`.
-4. Transfer to Android phone, allow sideloading from the file manager, install.
+### Library
+- Favorites and recent unique listening history stored on device.
+- Custom playlists: create, rename, delete, add/remove tracks, reorder tracks and play sequentially.
+- Import personal audio files with the Android document picker, copy to SONIQ private storage for true offline use; remove copies with confirmation.
+- Search tracks on the phone and filter favorites.
+- JSON backup/export and restore of playlists, favorites, recent tracks and listening events.
+- Album artwork and song metadata where provided by sources.
+- Public-domain/CC0 licensed Internet Archive music search and authorized offline downloads with license metadata checks, HTTPS download restriction and 250 MB/file limit.
 
-This is a **debug-signed development APK**. A stable signing certificate for upgrades isn't yet configured. You may need to uninstall an existing debug APK (losing its data) to install a fresh one.
+### Discovery & personalization
+- Local listening events: completed tracks, time listened, early skips, replays and preferences.
+- Content ranking with 35% personal taste, 25% title similarity, 15% artist affinity, 10% genre, 10% discovery and 5% time-of-day context.
+- Time decay, genre matching, repetition suppression, artist diversity and adjustable discovery slider.
+- Daily Mix, On Repeat, Release Radar (only tracks with supported release date metadata).
+- Smart DJ mood sessions for Gym, Drive, Focus, Chill, Party and Night using available metadata and licensed streams.
+- Song radio, artist-based discovery and search-generated queues.
+- Personal listening analytics: weekly/monthly/annual minutes, artists, completion and skips, local-hour listening patterns.
 
-## Restrictions and honest boundaries
-- Streaming source availability is not guaranteed. Audius may require API credentials. Radio stations can insert ads.
-- No unlocking Spotify, Tidal, Apple Music or YouTube Music premium playback.
-- No DRM circumvention, forced ad removal, or third-party content downloading without authorization.
-- Provider quality is as supplied, not automatically lossless.
-- A cloud build is NOT physical-device validation; network sources, notifications and battery behavior should be tested on phone.
-- Hardware-specific equalizer support depends on system audio effects.
-- Acoustic similarity (BPM/key/energy) needs provider metadata or local digital signal processing; unavailable metadata is not fabricated.
+### Streaming
+- Audius track search and authorized music streaming, subject to their publicly available API/access controls.
+- Radio Browser internet radio directory.
+- Internet Archive audio verified as public-domain/CC0 (search results dependent on metadata licensing and source availability).
+- The app does not insert advertisements, use advertising SDKs or sell listening data.
+
+## Get your installable APK
+1. Open [Build SONIQ Android APK](https://github.com/KryTech23/soniq-music/actions/workflows/android-apk.yml).
+2. Open the **latest successful** run.
+3. Under **Artifacts**, select **SONIQ-Android-APK**.
+4. Unzip `app-debug.apk`, copy it to your Android phone and install it.
+
+The APK is debug-signed for personal sideloading, **not** production-signed for Play Store release. An APK from a fresh CI runner can use a different signing key from a prior build. Back up data first if Android requires reinstalling.
+
+## Build and QA
+The GitHub Actions workflow runs:
+- `testDebugUnitTest` (listening-event JUnit tests)
+- `lintDebug` (Android lint quality check)
+- Free music provider connectivity probes (read-only, nonblocking)
+- `assembleDebug` and uploaded APK verification.
+
+A separate Android emulator workflow attempts a launch/navigation smoke test. Device audio output and provider playback still require a real phone to validate.
+
+## Intentionally unsupported or not guaranteed
+- No subscription bypass or DRM circumvention for Spotify, Apple Music, Tidal or YouTube Music.
+- No forced removal of server-side advertisements on third-party radio/streaming providers.
+- Some external catalog APIs can require keys or change, and a station may be unavailable in a region.
+- True lossless audio cannot be generated from a lossy provider.
+- Live lyrics, advanced key/BPM analysis, proprietary Spotify collaborative ranking, two-player overlap crossfade and Android Auto certified browse UI are not included.
+- Backend-independent architecture means no social sharing or cross-device sync without connecting an optional service.
+- Sound effects depend on device hardware support. Genre and release metadata vary by source.
+- Playlists, music files and personal profile remain on device by default.
+
+All features are intended for personal use. External music copyrights and streaming rules still apply.
