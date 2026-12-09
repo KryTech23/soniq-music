@@ -78,6 +78,59 @@ class OfflineLibrary(private val context: Context) {
         return done to errors
     }
 
+    /**
+     * Save public-domain / CC0 items from the Internet Archive for offline personal use.
+     * Source URLs are restricted to HTTPS Archive.org download links.
+     */
+    fun savePublicDomain(track: Track): Track {
+        require(track.source == "Public domain archive") { "Not an authorized archive item" }
+        val uri = Uri.parse(track.url)
+        require(uri.scheme == "https" && uri.host == "archive.org" &&
+            uri.path?.startsWith("/download/") == true) { "Unsupported download location" }
+        val ext = uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase() ?: ""
+        require(ext in setOf("mp3", "flac", "ogg", "wav", "opus", "m4a"))
+        val id = UUID.randomUUID().toString()
+        val file = File(folder, "$id.$ext")
+        try {
+            val connection = (java.net.URL(track.url).openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 12000
+                readTimeout = 18000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "SONIQ personal audio library/0.5")
+            }
+            try {
+                require(connection.responseCode in 200..299) {
+                    "Archive HTTP ${connection.responseCode}"
+                }
+                require(connection.contentLengthLong <= 250L * 1024 * 1024 ||
+                    connection.contentLengthLong < 0)
+                connection.inputStream.use { input ->
+                    file.outputStream().use { output ->
+                        val buffer = ByteArray(65536)
+                        var sum = 0L
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            sum += n
+                            require(sum <= 250L * 1024 * 1024) {
+                                "File exceeds 250 MB download limit"
+                            }
+                            output.write(buffer, 0, n)
+                        }
+                    }
+                }
+            } finally { connection.disconnect() }
+            require(file.length() > 0) { "Empty download" }
+            val local = track.copy(id = "import:$id",
+                url = Uri.fromFile(file).toString(), source = "Offline file")
+            persist(tracks() + local)
+            return local
+        } catch (ex: Exception) {
+            file.delete()
+            throw ex
+        }
+    }
+
     fun remove(track: Track): Boolean {
         if (!track.id.startsWith("import:")) return false
         val old = tracks()
