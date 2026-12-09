@@ -23,8 +23,9 @@ private val coverCache = object : LruCache<String, Bitmap>(24) {}
 @Composable
 fun CachedLocalCover(uri: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val bitmap by produceState<Bitmap?>(initialValue = coverCache.get(uri), key1 = uri) {
-        value = coverCache.get(uri) ?: withContext(Dispatchers.IO) {
+    var bitmap by remember(uri) { mutableStateOf(coverCache.get(uri)) }
+    LaunchedEffect(uri) {
+        bitmap = coverCache.get(uri) ?: withContext(Dispatchers.IO) {
             val image = getEmbeddedCover(context, uri)
             if (image != null) coverCache.put(uri, image)
             image
