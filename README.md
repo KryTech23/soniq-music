@@ -1,6 +1,6 @@
 # SONIQ — Android Music App
 
-SONIQ 0.8.0 · Kotlin · Jetpack Compose · Android Media3 · Android 8.0+
+SONIQ 1.3.0 · Kotlin · Jetpack Compose · Android Media3 · Android 8.0+
 
 Device-first music playback with personal recommendations, compatible free music sources and local storage. The app requires **no sign-up, cloud database, dedicated backend or paid API keys** for its locally stored features.
 
@@ -32,6 +32,17 @@ Device-first music playback with personal recommendations, compatible free music
 - Song radio, artist-based discovery and search-generated queues.
 - Personal listening analytics: weekly/monthly/annual minutes, artists, completion and skips, local-hour listening patterns.
 
+### DJ Mix Studio (1.3.0)
+- Enable beat sync from the full player's **DJ Mix** button or **Settings > DJ Mix Studio**.
+- Choose current queue, Liked, phone music, imported files or a custom playlist.
+- Detect approximate BPM on owned, locally accessible audio using Android's native MediaExtractor/MediaCodec PCM decoder and energy autocorrelation. For streamed tracks, manually set the BPM.
+- Tap tempo to determine the master BPM or assign a manual BPM to the currently playing song.
+- Tempo-order songs by proximity to the last detected BPM; speed-match within ±8%.
+- Loop a 4, 8, 16 or 32-beat phrase at a user-chosen cue. Tap the active beat-count again or **End loop** to stop.
+- Automatically fade out near a track's end and fade into the next track on a bar-length schedule while preserving background playback controls.
+
+DJ mixing is deliberately conservative. The estimated BPM may be half/double-time or inaccurate, especially on ambient, irregular or live tracks. User-tapped loop start is a manual cue, not automatically detected downbeats; looping has approximately 80ms scheduling resolution. Transitions are fade-to-next, **not two-deck overlapping equal-power crossfades**, and may be less smooth on slow streams. Sound pitch and phase matching are not guaranteed.
+
 ### Streaming
 - Audius track search and authorized music streaming, subject to their publicly available API/access controls.
 - Radio Browser internet radio directory.
@@ -60,7 +71,7 @@ A separate Android emulator workflow attempts a launch/navigation smoke test. De
 - No forced removal of server-side advertisements on third-party radio/streaming providers.
 - Some external catalog APIs can require keys or change, and a station may be unavailable in a region.
 - True lossless audio cannot be generated from a lossy provider.
-- Live lyrics, advanced key/BPM analysis, proprietary Spotify collaborative ranking, two-player overlap crossfade and Android Auto certified browse UI are not included.
+- Basic synchronized lyrics are available on supported tracks through LRCLIB. DJ BPM estimation is provided for locally accessible music, but musical key detection, sample-accurate beat grids, two-deck overlapping crossfade and Android Auto certified browse UI are not included.
 - Backend-independent architecture means no social sharing or cross-device sync without connecting an optional service.
 - Sound effects depend on device hardware support. Genre and release metadata vary by source.
 - Playlists, music files and personal profile remain on device by default.
