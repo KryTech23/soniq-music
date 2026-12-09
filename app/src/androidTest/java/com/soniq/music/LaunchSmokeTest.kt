@@ -21,6 +21,18 @@ class LaunchSmokeTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
+    fun djStudioIsReachableWithoutAnExistingSong() {
+        composeRule.waitUntil(timeoutMillis = 20000) {
+            composeRule.onAllNodesWithText("soniq").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Settings").performClick()
+        composeRule.onNodeWithText("DJ Mix Studio").performClick()
+        composeRule.onNodeWithText("BEAT SYNC").assertExists()
+        composeRule.onNodeWithText("Beat loop").assertExists()
+        composeRule.onNodeWithText("Detect BPM").assertExists()
+    }
+
+    @Test
     fun canOpenHomeAndNavigateWithoutCrashing() {
         composeRule.waitUntil(timeoutMillis = 20000) {
             composeRule.onAllNodesWithText("soniq").fetchSemanticsNodes().isNotEmpty()
