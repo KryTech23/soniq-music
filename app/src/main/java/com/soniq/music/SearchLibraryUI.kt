@@ -247,7 +247,9 @@ fun MusicLibraryScreen(
                     shape = RoundedCornerShape(22.dp))
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(3.dp))
+        Text("Hold a track to add it to Play Next", color = SonicSubtle, fontSize = 11.sp)
+        Spacer(Modifier.height(5.dp))
         if (selected == 1 && !hasPermission) {
             SonicEmptyState("Find music on your Pixel",
                 "Allow SONIQ to see music files stored on this phone.",

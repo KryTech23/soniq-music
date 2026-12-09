@@ -339,6 +339,11 @@ class MainActivity : ComponentActivity() {
 
     /** Inserts a song directly after the currently playing item without resetting playback. */
     private fun queueNext(track: Track) {
+        if (track.source != "On device" && track.source != "Offline file" &&
+            !wifiPermitsOnline()) {
+            Toast.makeText(this, "Connect to Wi-Fi to queue this stream", Toast.LENGTH_SHORT).show()
+            return
+        }
         val player = controller ?: run {
             playSelection(listOf(track), track)
             return
@@ -355,6 +360,7 @@ class MainActivity : ComponentActivity() {
         val updated = playlistQueue.toMutableList()
         updated.add(position.coerceAtMost(updated.size), track)
         playlistQueue = updated
+        Toast.makeText(this, "Up next: ${track.title}", Toast.LENGTH_SHORT).show()
     }
 
     private fun playSelection(tracks: List<Track>, chosen: Track) {
