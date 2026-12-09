@@ -1,6 +1,7 @@
 package com.soniq.music
 
 import androidx.compose.foundation.*
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -262,18 +263,20 @@ fun SonicMiniPlayer(track: Track, playing: Boolean, progress: Float,
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 fun SonicTrackRow(track: Track, favorite: Boolean, onPlay: () -> Unit,
                   onFavorite: () -> Unit, onDownload: (() -> Unit)? = null,
-                  onDelete: (() -> Unit)? = null) {
+                  onDelete: (() -> Unit)? = null,
+                  onPlayNext: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)
         .clip(RoundedCornerShape(15.dp)).background(SonicSurface)
         .padding(start = 9.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.clickable(onClick = onPlay)) {
+        Box(Modifier.combinedClickable(onClick = onPlay, onLongClick = onPlayNext)) {
             CoverArt(track.artwork, Modifier.size(52.dp), radius = 11, audioUri = track.url)
         }
         Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f).clickable(onClick = onPlay)) {
+        Column(Modifier.weight(1f).combinedClickable(onClick = onPlay, onLongClick = onPlayNext)) {
             Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold,
                 fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${track.artist}  ·  ${track.source}", color = SonicSubtle,
