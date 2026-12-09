@@ -34,6 +34,7 @@ class PlaybackService : MediaSessionService() {
     private val djPrefs by lazy { getSharedPreferences("soniq_dj_mode", MODE_PRIVATE) }
     private val tempos by lazy { DjTempoStore(this) }
     private var djItemId = ""
+    private var djRetuneRequested = false
     private var lastTransitionIndex = -1
     private var fadeOutStarted = false
     private var fadeInStart = 0L
@@ -42,7 +43,8 @@ class PlaybackService : MediaSessionService() {
     private val djLoop = object : Runnable {
         override fun run() {
             runCatching { updateDj() }.onFailure { Log.w("SONIQ", "DJ mix tick failed", it) }
-            djHandler.postDelayed(this, 80L)
+            djHandler.postDelayed(this, if (djPrefs.getBoolean("enabled", false) &&
+                djPlayer?.isPlaying == true) 80L else 480L)
         }
     }
 
@@ -54,11 +56,15 @@ class PlaybackService : MediaSessionService() {
             return
         }
         val item = player.currentMediaItem ?: return
-        if (djItemId != item.mediaId) {
+        if (djItemId != item.mediaId || djRetuneRequested) {
+            val isNewTrack = djItemId != item.mediaId
             djItemId = item.mediaId
-            lastTransitionIndex = -1
-            fadeOutStarted = false
-            fadeInStart = SystemClock.elapsedRealtime()
+            djRetuneRequested = false
+            if (isNewTrack) {
+                lastTransitionIndex = -1
+                fadeOutStarted = false
+                fadeInStart = SystemClock.elapsedRealtime()
+            }
             val target = java.lang.Double.longBitsToDouble(
                 djPrefs.getLong("targetBpm", java.lang.Double.doubleToRawLongBits(0.0)))
             val detected = tempos.get(item.mediaId)
@@ -147,9 +153,11 @@ class PlaybackService : MediaSessionService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_UPDATE_EFFECTS) applyEffects()
         if (intent?.action == ACTION_DJ_UPDATE) {
-            djItemId = ""
-            fadeOutStarted = false
-            djPlayer?.let { it.volume = 1f; if (!djPrefs.getBoolean("enabled", false)) it.setPlaybackSpeed(1f) }
+            djRetuneRequested = true
+            if (!djPrefs.getBoolean("enabled", false)) {
+                fadeOutStarted = false
+                djPlayer?.let { it.volume = 1f; it.setPlaybackSpeed(1f) }
+            }
         }
         return super.onStartCommand(intent, flags, startId)
     }
