@@ -1,6 +1,11 @@
 package com.soniq.music
 
 import android.app.Application
+import android.content.Intent
+import android.media.audiofx.AudioEffect
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
+import kotlinx.coroutines.delay
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -194,11 +199,15 @@ class MainActivity : ComponentActivity() {
     private var currentPosition by mutableLongStateOf(0)
     private var duration by mutableLongStateOf(0)
     private lateinit var store: MusicStore
+    private lateinit var playlists: PlaylistStore
+    private var playlistQueue by mutableStateOf<List<Track>>(emptyList())
+    private var playbackError by mutableStateOf<String?>(null)
     private var controllerFuture: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = MusicStore(this)
+        playlists = PlaylistStore(this)
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         controllerFuture = MediaController.Builder(this, token).buildAsync()
         controllerFuture?.addListener({
@@ -210,6 +219,11 @@ class MainActivity : ComponentActivity() {
                     override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
                     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                         duration = c.duration.coerceAtLeast(0)
+                        current = playlistQueue.find { it.id == mediaItem?.mediaId } ?: current
+                        current?.let { store.rememberPlay(it) }
+                    }
+                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                        playbackError = error.message ?: "Playback source failed"
                     }
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         duration = c.duration.coerceAtLeast(0)
@@ -220,16 +234,24 @@ class MainActivity : ComponentActivity() {
         setContent { SoniqScreen() }
     }
 
-    private fun start(track: Track) {
-        current = track
-        store.rememberPlay(track)
+    private fun start(track: Track) = playSelection(listOf(track), track)
+
+    private fun playSelection(tracks: List<Track>, chosen: Track) {
+        if (tracks.isEmpty()) return
+        playlistQueue = tracks
+        current = chosen
+        playbackError = null
+        store.rememberPlay(chosen)
         controller?.apply {
-            setMediaItem(MediaItem.Builder().setUri(track.url)
-                .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title)
-                    .setArtist(track.artist).build()).build())
+            setMediaItems(tracks.map { track ->
+                MediaItem.Builder().setMediaId(track.id).setUri(track.url)
+                    .setMediaMetadata(MediaMetadata.Builder()
+                        .setTitle(track.title).setArtist(track.artist).build()).build()
+            }, tracks.indexOfFirst { it.id == chosen.id }.coerceAtLeast(0), 0L)
             prepare()
             play()
         }
+        if (controller == null) playbackError = "Audio engine connecting. Try again."
     }
 
     override fun onDestroy() {
@@ -248,6 +270,45 @@ class MainActivity : ComponentActivity() {
         var error by remember { mutableStateOf<String?>(null) }
         var searchProvider by remember { mutableStateOf("Audius") }
         var requested by remember { mutableStateOf(false) }
+        var expandedPlayer by remember { mutableStateOf(false) }
+        var shuffle by remember { mutableStateOf(false) }
+        var repeat by remember { mutableIntStateOf(Player.REPEAT_MODE_OFF) }
+        var sleep by remember { mutableIntStateOf(0) }
+        val exportLauncher = rememberLauncherForActivityResult(CreateDocument("application/json")) { uri ->
+            uri?.let { dest ->
+                runCatching {
+                    contentResolver.openOutputStream(dest)?.bufferedWriter()?.use {
+                        it.write(playlists.backup(store.favorites, store.history))
+                    }
+                }.onFailure { error = it.message }
+            }
+        }
+        val importLauncher = rememberLauncherForActivityResult(OpenDocument()) { uri ->
+            uri?.let { file ->
+                val content = runCatching {
+                    contentResolver.openInputStream(file)?.bufferedReader()?.use { it.readText() }
+                }.getOrNull()
+                if (content == null || !playlists.restorePlaylists(content)) {
+                    error = "Invalid SONIQ backup file"
+                }
+            }
+        }
+        LaunchedEffect(controller) {
+            while (true) {
+                controller?.let { player ->
+                    currentPosition = player.currentPosition.coerceAtLeast(0)
+                    duration = player.duration.coerceAtLeast(0)
+                }
+                delay(500)
+            }
+        }
+        LaunchedEffect(sleep) {
+            if (sleep > 0) {
+                delay(sleep * 60000L)
+                controller?.pause()
+                sleep = 0
+            }
+        }
         val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
                          else Manifest.permission.READ_EXTERNAL_STORAGE
         val permissionLauncher = rememberLauncherForActivityResult(
@@ -278,7 +339,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val navigation = listOf("Home", "Search", "Radio", "Library")
+        val navigation = listOf("Home", "Search", "Radio", "Library", "Playlists", "Insights")
         MaterialTheme(colorScheme = darkColorScheme(
             primary = Mint, background = Background, surface = Surface,
             onBackground = Color.White, onSurface = Color.White
@@ -290,7 +351,7 @@ class MainActivity : ComponentActivity() {
                         current?.let { track ->
                             Row(
                                 modifier = Modifier.fillMaxWidth().background(Surface)
-                                    .clickable { if (playing) controller?.pause() else controller?.play() }
+                                    .clickable { expandedPlayer = true }
                                     .padding(horizontal = 18.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -317,7 +378,7 @@ class MainActivity : ComponentActivity() {
                                     onClick = { selected = i },
                                     label = { Text(title) },
                                     icon = {
-                                        Text(listOf("⌂", "⌕", "♫", "▤")[i], fontSize = 22.sp)
+                                        Text(listOf("⌂", "⌕", "♫", "▤", "≡", "◷")[i], fontSize = 22.sp)
                                     }
                                 )
                             }
@@ -333,7 +394,69 @@ class MainActivity : ComponentActivity() {
                         Text("YOUR MUSIC, YOUR WAY", color = Muted, fontSize = 10.sp)
                     }
                     Spacer(Modifier.height(15.dp))
-                    when (selected) {
+                    playbackError?.let { Text(it, color = Color(0xFFFFAAAA)) }
+                    if (expandedPlayer && current != null) {
+                        TextButton(onClick = { expandedPlayer = false }) { Text("← Back") }
+                        Text(current!!.title, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                        Text(current!!.artist, color = Muted)
+                        Text(current!!.source, color = Mint)
+                        Spacer(Modifier.height(25.dp))
+                        Text("♫", fontSize = 90.sp, color = Mint,
+                            modifier = Modifier.fillMaxWidth(),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        if (duration > 0) {
+                            Slider(value = currentPosition.coerceAtMost(duration).toFloat(),
+                                onValueChange = { currentPosition = it.toLong() },
+                                onValueChangeFinished = { controller?.seekTo(currentPosition) },
+                                valueRange = 0f..duration.toFloat())
+                            Text("${currentPosition / 60000}:${(currentPosition / 1000 % 60).toString().padStart(2, '0')} / ${duration / 60000}:${(duration / 1000 % 60).toString().padStart(2, '0')}",
+                                color = Muted)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            TextButton(onClick = { shuffle = !shuffle; controller?.shuffleModeEnabled = shuffle }) {
+                                Text("⇄", color = if (shuffle) Mint else Muted)
+                            }
+                            TextButton(onClick = { controller?.seekToPreviousMediaItem() }) { Text("⏮") }
+                            Button(onClick = { if (playing) controller?.pause() else controller?.play() }) {
+                                Text(if (playing) "Pause" else "Play")
+                            }
+                            TextButton(onClick = { controller?.seekToNextMediaItem() }) { Text("⏭") }
+                            TextButton(onClick = {
+                                repeat = when (repeat) {
+                                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                                    else -> Player.REPEAT_MODE_OFF
+                                }
+                                controller?.repeatMode = repeat
+                            }) {
+                                Text(if (repeat == Player.REPEAT_MODE_ONE) "↻¹" else "↻",
+                                    color = if (repeat == Player.REPEAT_MODE_OFF) Muted else Mint)
+                            }
+                        }
+                        Row {
+                            OutlinedButton(onClick = {
+                                sleep = when (sleep) { 0 -> 15; 15 -> 30; 30 -> 60; else -> 0 }
+                            }) { Text(if (sleep == 0) "Sleep timer" else "Sleep ${sleep}m") }
+                            Spacer(Modifier.width(10.dp))
+                            OutlinedButton(onClick = {
+                                val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
+                                intent.putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
+                                if (intent.resolveActivity(packageManager) != null) startActivity(intent)
+                                else playbackError = "No system equalizer found."
+                            }) { Text("Equalizer") }
+                        }
+                        Spacer(Modifier.height(20.dp))
+                        Text("Up next · ${playlistQueue.size}", color = Mint)
+                        LazyColumn {
+                            items(playlistQueue, key = { it.id }) { track ->
+                                Text("${track.title} — ${track.artist}",
+                                    modifier = Modifier.fillMaxWidth()
+                                        .clickable { playSelection(playlistQueue, track) }
+                                        .padding(vertical = 9.dp),
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    } else when (selected) {
                         0 -> {
                             Text("Good to have you here.", fontSize = 22.sp,
                                 fontWeight = FontWeight.SemiBold)
@@ -441,6 +564,13 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
+                        4 -> PlaylistsScreen(
+                            playlists, store.favorites + store.history + localTracks + results,
+                            play = { songs, song -> playSelection(songs, song) },
+                            backup = { exportLauncher.launch("SONIQ-backup.json") },
+                            restore = { importLauncher.launch(arrayOf("application/json", "text/plain")) }
+                        )
+                        5 -> InsightsScreen(store.favorites, store.history)
                     }
                 }
             }

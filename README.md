@@ -1,40 +1,30 @@
-# SONIQ — device-first Android music player
+# SONIQ — device-first Android music app
 
-Native Kotlin and Jetpack Compose Android app. No backend or app account required.
+Version 0.2.0. Kotlin, Jetpack Compose, Media3, Android 8.0+.
 
-## Implemented in the first build
-- Play local audio on device, with runtime permission handling.
-- Online song discovery via Audius public API (availability and access subject to provider changes).
-- Free internet radio stations via the Radio Browser community directory.
-- Android Media3 / MediaSession background playback, media notification and Bluetooth controls.
-- Local favorites and listening history.
-- Basic personalized discovery from listening history and favorites.
-- Dark UI, search, library and radio screens.
+## Available features
+- Local audio scanning and offline local playback.
+- Internet radio station directory and stream playback.
+- Audius public track search and stream requests (may require provider API authentication).
+- Background MediaSession playback with Android controls.
+- Favorites, recent tracks and local interest-weighted recommendations.
+- Playlists: create, rename, remove, add tracks, remove tracks, play sequentially.
+- Expanded Now Playing: seeking, shuffle, repeat, next/previous, sleep timer (15/30/60 minutes).
+- Device system equalizer shortcut when available.
+- Local listening insights.
+- Export library backup as JSON and import playlists from a compatible backup.
+- No account, no app-inserted ads, no cloud database.
 
-## Obtain the APK (no computer installs)
-1. Open **Actions** in this GitHub repository.
-2. Select the latest **Build SONIQ Android APK** run.
-3. If the run is green, download the **SONIQ-Android-APK** artifact ZIP.
-4. Extract `app-debug.apk`, transfer it to your Android phone, then install it.
-5. APK is debug-signed for personal installation, **not a production release**.
+## Get an APK
+Open [GitHub Actions](https://github.com/KryTech23/soniq-music/actions/workflows/android-apk.yml).
+Download the SONIQ-Android-APK artifact from the latest successful build, unzip, and install app-debug.apk.
 
-## Important limitations
-- This initial release is a functional baseline, not the full advanced specification.
-- Commercial subscription libraries (Spotify, Tidal, Apple Music, YouTube Music) are **not** unlocked.
-- Audius API requests may require an API key or fail according to provider access changes; the app reports errors instead of pretending to play.
-- Radio streams may contain broadcaster advertisements, and availability varies.
-- Lossless audio depends on the real source; no false quality claims.
-- Streaming requires internet; local tracks work offline.
-- Library data is stored on device with Android SharedPreferences and may be lost on app uninstall.
-- The debug signing key is generated during the GitHub build. For reliable upgrades, use a persistent release signing key in a later release.
-
-## Build locally (optional)
-Install JDK 17, Android SDK platform 35/build-tools 35 and Gradle 8.9, then run:
-```sh
-gradle :app:assembleDebug
-```
-
-Sources and service terms:
-- https://docs.audius.co/api/
-- https://docs.radio-browser.info/
-- https://developer.android.com/media/media3
+## Limitations / verification
+GitHub Actions verifies compilation and artifact creation only. This does not mean physical-device
+playback or external APIs were tested. Internet radio stations may contain broadcaster ads.
+Audius can require an API key; no paid catalog access is bypassed.
+Offline downloads, Spotify-scale recommendations, streaming lyrics, custom lossless processing,
+crossfade, BPM DJ and arbitrary ad removal are not implemented.
+JSON backup export includes playlists, favorites and history but import currently restores playlists only.
+Debug builds are not release-signed; upgrade between independent debug builds may require uninstall.
+Uninstalling deletes app data: export backups first.
