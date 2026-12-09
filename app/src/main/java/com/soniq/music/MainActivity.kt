@@ -3,7 +3,13 @@ package com.soniq.music
 import android.app.Application
 import android.content.Intent
 import android.media.audiofx.AudioEffect
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.widget.Toast
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import kotlinx.coroutines.delay
 import coil.compose.AsyncImage
@@ -218,6 +224,31 @@ class MainActivity : ComponentActivity() {
     private var duration by mutableLongStateOf(0)
     private lateinit var store: MusicStore
     private lateinit var playlists: PlaylistStore
+    private lateinit var analytics: ListeningEngine
+    private lateinit var offline: OfflineLibrary
+    private lateinit var settings: SoniqSettings
+    private var listenedMs = 0L
+    private var lastPlaybackMark = 0L
+    private var completedLogged = false
+
+    private fun recordPrevious(action: String) {
+        current?.let { song ->
+            if (listenedMs > 1000L && !completedLogged) {
+                analytics.log(song, listenedMs, song.durationMs.takeIf { it > 0 } ?: duration, action)
+            }
+        }
+        listenedMs = 0L
+        lastPlaybackMark = 0L
+        completedLogged = false
+    }
+
+    private fun wifiPermitsOnline(): Boolean {
+        if (!settings.limitMobileData) return true
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val caps = manager.getNetworkCapabilities(manager.activeNetwork)
+        return caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true ||
+            caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true
+    }
     private var playlistQueue by mutableStateOf<List<Track>>(emptyList())
     private var playbackError by mutableStateOf<String?>(null)
     private var controllerFuture: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
@@ -226,6 +257,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         store = MusicStore(this)
         playlists = PlaylistStore(this)
+        analytics = ListeningEngine(this)
+        offline = OfflineLibrary(this)
+        settings = SoniqSettings(this)
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         controllerFuture = MediaController.Builder(this, token).buildAsync()
         controllerFuture?.addListener({
@@ -236,15 +270,26 @@ class MainActivity : ComponentActivity() {
                 c.addListener(object : Player.Listener {
                     override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
                     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                        val next = playlistQueue.find { it.id == mediaItem?.mediaId }
+                        if (next?.id != current?.id) {
+                            recordPrevious("skip")
+                        }
                         duration = c.duration.coerceAtLeast(0)
-                        current = playlistQueue.find { it.id == mediaItem?.mediaId } ?: current
-                        current?.let { store.rememberPlay(it) }
+                        if (next != null) {
+                            current = next
+                            store.rememberPlay(next)
+                        }
                     }
                     override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                         playbackError = error.message ?: "Playback source failed"
                     }
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         duration = c.duration.coerceAtLeast(0)
+                        if (playbackState == Player.STATE_ENDED && !completedLogged) {
+                            current?.let { analytics.log(it, listenedMs,
+                                it.durationMs.takeIf { length -> length > 0 } ?: duration, "finish") }
+                            completedLogged = true
+                        }
                     }
                 })
             }
@@ -256,6 +301,11 @@ class MainActivity : ComponentActivity() {
 
     private fun playSelection(tracks: List<Track>, chosen: Track) {
         if (tracks.isEmpty()) return
+        if (current?.id != chosen.id) recordPrevious("skip")
+        if (chosen.source != "On device" && chosen.source != "Offline file" && !wifiPermitsOnline()) {
+            playbackError = "Wi-Fi-only mode is enabled. Connect to Wi-Fi or change Settings."
+            return
+        }
         playlistQueue = tracks
         current = chosen
         playbackError = null
@@ -284,6 +334,11 @@ class MainActivity : ComponentActivity() {
         var query by remember { mutableStateOf("") }
         var results by remember { mutableStateOf<List<Track>>(emptyList()) }
         var localTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
+        var importedTracks by remember { mutableStateOf(offline.tracks()) }
+        var importing by remember { mutableStateOf(false) }
+        var storageSize by remember { mutableLongStateOf(offline.storageBytes()) }
+        var libraryView by remember { mutableIntStateOf(0) }
+        var libraryFilter by remember { mutableStateOf("") }
         var loading by remember { mutableStateOf(false) }
         var error by remember { mutableStateOf<String?>(null) }
         var searchProvider by remember { mutableStateOf("Audius") }
@@ -295,11 +350,26 @@ class MainActivity : ComponentActivity() {
         var shuffle by remember { mutableStateOf(false) }
         var repeat by remember { mutableIntStateOf(Player.REPEAT_MODE_OFF) }
         var sleep by remember { mutableIntStateOf(0) }
+        val audioImportLauncher = rememberLauncherForActivityResult(OpenMultipleDocuments()) { uris ->
+            if (uris.isNotEmpty()) {
+                scope.launch {
+                    importing = true
+                    val result = withContext(Dispatchers.IO) { offline.importUris(uris) }
+                    importedTracks = offline.tracks()
+                    storageSize = offline.storageBytes()
+                    importing = false
+                    error = "Imported ${result.first} file(s)." +
+                        if (result.second.isNotEmpty()) " Some files failed: ${result.second.first()}" else ""
+                }
+            }
+        }
         val exportLauncher = rememberLauncherForActivityResult(CreateDocument("application/json")) { uri ->
             uri?.let { dest ->
                 runCatching {
                     contentResolver.openOutputStream(dest)?.bufferedWriter()?.use {
-                        it.write(playlists.backup(store.favorites, store.history))
+                        val root = JSONObject(playlists.backup(store.favorites, store.history))
+                        root.put("listeningEvents", analytics.backup())
+                        it.write(root.toString(2))
                     }
                 }.onFailure { error = it.message }
             }
@@ -313,6 +383,10 @@ class MainActivity : ComponentActivity() {
                     error = "Invalid SONIQ backup file"
                 } else {
                     store.restoreBackup(content)
+                    runCatching {
+                        val events = JSONObject(content).optJSONArray("listeningEvents")
+                        if (events != null) analytics.restore(events)
+                    }
                     error = null
                 }
             }
@@ -322,6 +396,11 @@ class MainActivity : ComponentActivity() {
                 controller?.let { player ->
                     currentPosition = player.currentPosition.coerceAtLeast(0)
                     duration = player.duration.coerceAtLeast(0)
+                    if (player.isPlaying) {
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (lastPlaybackMark != 0L) listenedMs += (now - lastPlaybackMark).coerceIn(0L, 1500L)
+                        lastPlaybackMark = now
+                    } else lastPlaybackMark = 0L
                 }
                 delay(500)
             }
@@ -350,6 +429,10 @@ class MainActivity : ComponentActivity() {
         }
 
         fun find() {
+            if (!wifiPermitsOnline()) {
+                error = "Wi-Fi-only mode: use Wi-Fi or disable this option in Settings."
+                return
+            }
             scope.launch {
                 loading = true
                 error = null
@@ -363,7 +446,8 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val navigation = listOf("Home", "Search", "Radio", "Library", "Playlists", "Insights")
+        val navigation = listOf("Home", "Search", "Discover", "Library", "Settings")
+        val destinations = listOf(0, 1, 2, 3, 6)
         MaterialTheme(colorScheme = darkColorScheme(
             primary = Mint, background = Background, surface = Surface,
             onBackground = Color.White, onSurface = Color.White
@@ -398,11 +482,11 @@ class MainActivity : ComponentActivity() {
                         NavigationBar(containerColor = Surface) {
                             navigation.forEachIndexed { i, title ->
                                 NavigationBarItem(
-                                    selected = selected == i,
-                                    onClick = { selected = i },
+                                    selected = selected == destinations[i],
+                                    onClick = { selected = destinations[i] },
                                     label = { Text(title) },
                                     icon = {
-                                        Text(listOf("⌂", "⌕", "♫", "▤", "≡", "◷")[i], fontSize = 22.sp)
+                                        Text(listOf("⌂", "⌕", "✦", "▤", "⚙")[i], fontSize = 22.sp)
                                     }
                                 )
                             }
@@ -544,11 +628,11 @@ class MainActivity : ComponentActivity() {
                                 OutlinedButton(onClick = { selected = 1 }) { Text("Search free music") }
                             }
                         }
-                        1, 2 -> {
-                            Text(if (selected == 1) "Search music" else "Live radio",
+                        1 -> {
+                            Text("Search music & live radio",
                                 fontSize = 24.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(10.dp))
-                            if (selected == 1) {
+                            run {
                                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                                     listOf("Audius", "Radio").forEachIndexed { i, p ->
                                         SegmentedButton(
@@ -561,22 +645,20 @@ class MainActivity : ComponentActivity() {
                             }
                             OutlinedTextField(
                                 value = query, onValueChange = { query = it },
-                                label = { Text(if (selected == 2 || searchProvider == "Radio")
+                                label = { Text(if (searchProvider == "Radio")
                                     "Station name or genre" else "Track, artist or genre") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                 keyboardActions = KeyboardActions(onSearch = {
-                                    if (selected == 2) searchProvider = "Radio"
                                     find()
                                 })
                             )
                             Spacer(Modifier.height(8.dp))
                             Button(onClick = {
-                                if (selected == 2) searchProvider = "Radio"
                                 find()
                             }, modifier = Modifier.fillMaxWidth()) {
-                                Text(if (selected == 2) "Find stations" else "Search")
+                                Text("Search")
                             }
                             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                             error?.let { Text(it, color = Color(0xFFFFA8A8), fontSize = 13.sp) }
@@ -593,47 +675,129 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
+                        2 -> DiscoverScreen(
+                            source = suggested + results + store.favorites + store.history +
+                                localTracks + importedTracks,
+                            favorites = store.favorites,
+                            history = store.history,
+                            listening = analytics,
+                            discovery = settings.discovery,
+                            updateDiscovery = { settings.setDiscovery(it) },
+                            onPlay = { all, track -> playSelection(all, track) },
+                            onFavorite = { store.toggleFavorite(it) },
+                            onFetchArtists = {
+                                if (!wifiPermitsOnline()) {
+                                    recommendationError = "Connect to Wi-Fi or turn off Wi-Fi-only mode"
+                                } else scope.launch {
+                                    recommending = true
+                                    recommendationError = null
+                                    val seeds = TasteEngine(analytics, store.favorites, store.history)
+                                        .topArtistSeeds().take(3)
+                                    val discovered = mutableListOf<Track>()
+                                    for (seed in seeds) {
+                                        runCatching { Catalog.audius(seed) }
+                                            .onSuccess { discovered.addAll(it) }
+                                    }
+                                    suggested = discovered.distinctBy { it.id }
+                                    if (seeds.isEmpty()) recommendationError =
+                                        "Like or listen to some music to personalize discovery."
+                                    else if (suggested.isEmpty()) recommendationError =
+                                        "Provider did not return available tracks."
+                                    recommending = false
+                                }
+                            },
+                            working = recommending,
+                            error = recommendationError
+                        )
                         3 -> {
                             Text("Your library", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = { requested = !requested }) {
-                                    Text(if (requested) "Your tracks" else "Browse device")
-                                }
-                                OutlinedButton(onClick = { requested = false }) {
-                                    Text("Favorites")
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                listOf("Liked", "Phone", "Offline").forEachIndexed { index, name ->
+                                    if (libraryView == index) {
+                                        Button(onClick = { libraryView = index },
+                                            contentPadding = PaddingValues(horizontal = 12.dp)) { Text(name) }
+                                    } else {
+                                        OutlinedButton(onClick = { libraryView = index },
+                                            contentPadding = PaddingValues(horizontal = 12.dp)) { Text(name) }
+                                    }
                                 }
                             }
-                            Spacer(Modifier.height(12.dp))
-                            val shown = if (requested) localTracks else store.favorites
-                            SectionLabel(if (requested) "Device audio · ${shown.size}"
-                                else "Liked songs · ${shown.size}")
-                            if (requested &&
-                                ContextCompat.checkSelfPermission(
-                                    this@MainActivity, permission) != PackageManager.PERMISSION_GRANTED) {
+                            Row {
+                                OutlinedButton(onClick = { selected = 4 }) { Text("Playlists") }
+                                Spacer(Modifier.width(8.dp))
+                                OutlinedButton(onClick = { selected = 5 }) { Text("My stats") }
+                            }
+                            if (libraryView == 2) {
+                                Button(onClick = { audioImportLauncher.launch(arrayOf("audio/*", "application/ogg")) }) {
+                                    Text("Import owned audio files for offline use")
+                                }
+                                Text("${storageSize / (1024 * 1024)} MB of private offline audio",
+                                    color = Muted, fontSize = 12.sp)
+                                if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            }
+                            if (libraryView == 1 &&
+                                ContextCompat.checkSelfPermission(this@MainActivity, permission) != PackageManager.PERMISSION_GRANTED) {
                                 Button(onClick = { permissionLauncher.launch(permission) }) {
-                                    Text("Allow access to local music")
+                                    Text("Allow Android audio access")
                                 }
                             }
-                            if (shown.isEmpty()) {
-                                Text(if (requested) "No audio files discovered yet."
-                                     else "Tap ♡ on a track to save it here.", color = Muted)
+                            OutlinedTextField(
+                                value = libraryFilter, onValueChange = { libraryFilter = it },
+                                label = { Text("Filter your library") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            val all = when (libraryView) {
+                                1 -> localTracks
+                                2 -> importedTracks
+                                else -> store.favorites
                             }
+                            val visible = all.filter {
+                                it.title.contains(libraryFilter, true) ||
+                                    it.artist.contains(libraryFilter, true)
+                            }
+                            SectionLabel("${visible.size} tracks")
+                            if (visible.isEmpty()) Text("No matching music yet.", color = Muted)
                             LazyColumn(Modifier.weight(1f)) {
-                                items(shown, key = { it.id }) { track ->
+                                items(visible, key = { it.id }) { track ->
                                     TrackRow(track, store.isFavorite(track),
-                                        onPlay = { start(track) },
-                                        onFavorite = { store.toggleFavorite(track) })
+                                        onPlay = { playSelection(visible, track) },
+                                        onFavorite = {
+                                            if (libraryView == 2) {
+                                                if (offline.remove(track)) {
+                                                    importedTracks = offline.tracks()
+                                                    storageSize = offline.storageBytes()
+                                                    error = "Removed from private offline library"
+                                                }
+                                            } else store.toggleFavorite(track)
+                                        })
                                 }
                             }
                         }
                         4 -> PlaylistsScreen(
-                            playlists, store.favorites + store.history + localTracks + results,
+                            playlists, store.favorites + store.history + localTracks +
+                                importedTracks + results + suggested,
                             play = { songs, song -> playSelection(songs, song) },
                             backup = { exportLauncher.launch("SONIQ-backup.json") },
                             restore = { importLauncher.launch(arrayOf("application/json", "text/plain")) }
                         )
-                        5 -> InsightsScreen(store.favorites, store.history)
+                        5 -> {
+                            TextButton(onClick = { selected = 6 }) { Text("← Settings") }
+                            ListeningDashboard(analytics, store.favorites, store.history)
+                        }
+                        6 -> SettingsScreen(
+                            settings = settings,
+                            listening = analytics,
+                            cacheSizeBytes = storageSize,
+                            onClearCache = {
+                                runCatching { coil.Coil.imageLoader(this@MainActivity).diskCache?.clear() }
+                                error = "Album image cache cleared."
+                            },
+                            onClearHistory = { analytics.clear() },
+                            onBackup = { exportLauncher.launch("SONIQ-full-backup.json") },
+                            onRestore = { importLauncher.launch(arrayOf("application/json")) }
+                        )
                     }
                 }
             }
