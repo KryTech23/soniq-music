@@ -14,6 +14,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.consume
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -23,6 +31,42 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+
+
+/**
+ * Horizontal swipe-to-skip, with a meaningful 65dp threshold and a light haptic.
+ * Left = next, right = previous. No network requests and no gesture handlers on
+ * global navigation. Available for the mini player and full-size album cover.
+ */
+@Composable
+fun Modifier.soniqTrackSwipe(onNext: () -> Unit, onPrevious: () -> Unit): Modifier {
+    val haptic = LocalHapticFeedback.current
+    val next by rememberUpdatedState(onNext)
+    val previous by rememberUpdatedState(onPrevious)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val threshold = with(density) { 65.dp.toPx() }
+    var dragged by remember { mutableFloatStateOf(0f) }
+    return this.pointerInput(threshold) {
+        detectHorizontalDragGestures(
+            onDragStart = { dragged = 0f },
+            onHorizontalDrag = { change, amount ->
+                dragged += amount
+                change.consume()
+            },
+            onDragEnd = {
+                if (dragged < -threshold) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    next()
+                } else if (dragged > threshold) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    previous()
+                }
+                dragged = 0f
+            },
+            onDragCancel = { dragged = 0f }
+        )
+    }
+}
 
 val SonicInk = Color(0xFF090A12)
 val SonicSurface = Color(0xFF171926)
@@ -182,12 +226,14 @@ private fun SonicCollection(title: String, subtitle: String, accent: Color,
 @Composable
 fun SonicMiniPlayer(track: Track, playing: Boolean, progress: Float,
                     liked: Boolean, onOpen: () -> Unit, onFavorite: () -> Unit,
-                    onPlayPause: () -> Unit) {
+                    onPlayPause: () -> Unit,
+                    onNext: () -> Unit = {}, onPrevious: () -> Unit = {}) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp)
         .clip(RoundedCornerShape(18.dp))
         .background(Brush.horizontalGradient(listOf(Color(0xFF383052), Color(0xFF242C40))))
         .border(1.dp, Color.White.copy(alpha = .09f), RoundedCornerShape(18.dp))) {
-        Row(Modifier.fillMaxWidth().clickable(onClick = onOpen)
+        Row(Modifier.fillMaxWidth().soniqTrackSwipe(onNext, onPrevious)
+            .clickable(onClick = onOpen)
             .padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically) {
             CoverArt(track.artwork, Modifier.size(44.dp), radius = 11, audioUri = track.url)
@@ -258,9 +304,15 @@ fun SonicTrackRow(track: Track, favorite: Boolean, onPlay: () -> Unit,
 }
 
 @Composable
-fun SonicPlayerArt(track: Track) {
+fun SonicPlayerArt(track: Track, onNext: () -> Unit = {}, onPrevious: () -> Unit = {}) {
     Box(Modifier.fillMaxWidth().aspectRatio(1f)
-        .padding(horizontal = 18.dp).shadow(24.dp, RoundedCornerShape(26.dp))) {
-        CoverArt(track.artwork, Modifier.fillMaxSize(), radius = 26, audioUri = track.url)
+        .padding(horizontal = 18.dp)
+        .soniqTrackSwipe(onNext, onPrevious)
+        .shadow(24.dp, RoundedCornerShape(26.dp))) {
+        Crossfade(targetState = track, animationSpec = tween(220),
+            label = "track artwork") { current ->
+            CoverArt(current.artwork, Modifier.fillMaxSize(), radius = 26,
+                audioUri = current.url)
+        }
     }
 }
