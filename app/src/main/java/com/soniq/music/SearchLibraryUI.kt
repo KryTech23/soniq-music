@@ -30,7 +30,7 @@ fun MusicSearchScreen(
     results: List<Track>, featuredRadio: List<Track>,
     busy: Boolean, message: String?,
     search: () -> Unit, quickSearch: (String) -> Unit,
-    play: (List<Track>, Track) -> Unit, isLiked: (Track) -> Boolean,
+    play: (List<Track>, Track) -> Unit, onPlayNext: (Track) -> Unit, isLiked: (Track) -> Boolean,
     toggleLike: (Track) -> Unit, download: (Track) -> Unit
 ) {
     Column(Modifier.fillMaxSize()) {
@@ -140,6 +140,7 @@ fun MusicSearchScreen(
                     SonicTrackRow(track, isLiked(track),
                         onPlay = { play(actualResults, track) },
                         onFavorite = { toggleLike(track) },
+                        onPlayNext = { onPlayNext(track) },
                         onDownload = if (track.source == "Public domain archive")
                             ({ download(track) }) else null)
                 }
@@ -158,9 +159,11 @@ fun MusicLibraryScreen(
     importing: Boolean, storedBytes: Long,
     onImport: () -> Unit, onPlaylists: () -> Unit, onStats: () -> Unit,
     onPlay: (List<Track>, Track) -> Unit,
+    onPlayNext: (Track) -> Unit,
     isLiked: (Track) -> Boolean, toggleLiked: (Track) -> Unit,
     onDelete: (Track) -> Unit
 ) {
+    var sortBy by remember { mutableStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         Text("Your library", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold,
             color = Color.White, letterSpacing = (-0.7).sp)
@@ -220,8 +223,15 @@ fun MusicLibraryScreen(
                 focusedContainerColor = SonicSurface, unfocusedContainerColor = SonicSurface))
         Spacer(Modifier.height(12.dp))
         val all = when(selected) { 0 -> favorites; 2 -> offline; else -> phone }
-        val showing = all.filter {
-            it.title.contains(query, true) || it.artist.contains(query, true)
+        val showing = remember(all, query, sortBy) {
+            val filtered = all.filter {
+                it.title.contains(query, true) || it.artist.contains(query, true)
+            }
+            when (sortBy) {
+                1 -> filtered.sortedBy { it.title.lowercase() }
+                2 -> filtered.sortedBy { it.artist.lowercase() }
+                else -> filtered
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(when(selected) { 0 -> "Liked songs"; 2 -> "Offline music"; else -> "Songs on phone" },
@@ -229,7 +239,15 @@ fun MusicLibraryScreen(
                 modifier = Modifier.weight(1f))
             Text("${showing.size} songs", color = SonicSubtle, fontSize = 12.sp)
         }
-        Spacer(Modifier.height(9.dp))
+        Spacer(Modifier.height(7.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            listOf("Recently added", "Title A–Z", "Artist A–Z").forEachIndexed { index, name ->
+                FilterChip(selected = sortBy == index, onClick = { sortBy = index },
+                    label = { Text(name, fontSize = 11.sp) },
+                    shape = RoundedCornerShape(22.dp))
+            }
+        }
+        Spacer(Modifier.height(6.dp))
         if (selected == 1 && !hasPermission) {
             SonicEmptyState("Find music on your Pixel",
                 "Allow SONIQ to see music files stored on this phone.",
@@ -255,6 +273,7 @@ fun MusicLibraryScreen(
                 items(showing, key = { it.id }) { song ->
                     SonicTrackRow(song, isLiked(song), onPlay = { onPlay(showing, song) },
                         onFavorite = { toggleLiked(song) },
+                        onPlayNext = { onPlayNext(song) },
                         onDelete = if (selected == 2) ({ onDelete(song) }) else null)
                 }
                 item { Spacer(Modifier.height(20.dp)) }
