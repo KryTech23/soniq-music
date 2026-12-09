@@ -40,6 +40,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,10 +67,10 @@ import java.net.HttpURLConnection
 import java.net.URLEncoder
 import java.net.URL
 
-private val Background = Color(0xFF080D12)
-private val Surface = Color(0xFF15202B)
-private val Mint = Color(0xFF83EEB6)
-private val Muted = Color(0xFF9CACB7)
+private val Background = SonicInk
+private val Surface = SonicSurface
+private val Mint = SonicCyan
+private val Muted = SonicSubtle
 
 data class Track(
     val id: String,
@@ -492,53 +498,81 @@ class MainActivity : ComponentActivity() {
             Scaffold(
                 containerColor = Background,
                 bottomBar = {
-                    Column {
-                        current?.let { track ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth().background(Surface)
-                                    .clickable { expandedPlayer = true }
-                                    .padding(horizontal = 18.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("♫", fontSize = 27.sp, color = Mint)
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        fontWeight = FontWeight.Bold)
-                                    Text(track.artist, color = Muted, maxLines = 1,
-                                        fontSize = 12.sp, overflow = TextOverflow.Ellipsis)
-                                }
-                                TextButton(onClick = { store.toggleFavorite(track) }) {
-                                    Text(if (store.isFavorite(track)) "♥" else "♡", fontSize = 26.sp)
-                                }
-                                TextButton(onClick = {
-                                    if (playing) controller?.pause() else controller?.play()
-                                }) { Text(if (playing) "Ⅱ" else "▶", fontSize = 24.sp) }
-                            }
-                        }
-                        NavigationBar(containerColor = Surface) {
-                            navigation.forEachIndexed { i, title ->
-                                NavigationBarItem(
-                                    selected = selected == destinations[i],
-                                    onClick = { selected = destinations[i] },
-                                    label = { Text(title) },
-                                    icon = {
-                                        Text(listOf("⌂", "⌕", "✦", "▤", "⚙")[i], fontSize = 22.sp)
+                    if (!expandedPlayer) {
+                        Column(Modifier.background(Background)) {
+                            current?.let { track ->
+                                SonicMiniPlayer(
+                                    track = track,
+                                    playing = playing,
+                                    progress = if (duration > 0) currentPosition.toFloat() / duration else 0f,
+                                    liked = store.isFavorite(track),
+                                    onOpen = { expandedPlayer = true },
+                                    onFavorite = { store.toggleFavorite(track) },
+                                    onPlayPause = {
+                                        if (playing) controller?.pause() else controller?.play()
                                     }
                                 )
+                            }
+                            NavigationBar(containerColor = Background, tonalElevation = 0.dp,
+                                modifier = Modifier.height(68.dp)) {
+                                navigation.forEachIndexed { i, title ->
+                                    val selectedTab = selected == destinations[i]
+                                    NavigationBarItem(
+                                        selected = selectedTab,
+                                        onClick = { selected = destinations[i] },
+                                        label = { Text(title, fontSize = 10.sp,
+                                            fontWeight = if (selectedTab) FontWeight.Bold else FontWeight.Medium) },
+                                        alwaysShowLabel = true,
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = SonicInk,
+                                            selectedTextColor = SonicCyan,
+                                            indicatorColor = SonicCyan,
+                                            unselectedIconColor = SonicSubtle,
+                                            unselectedTextColor = SonicSubtle
+                                        ),
+                                        icon = {
+                                            val icon = when (i) {
+                                                0 -> Icons.Default.Home
+                                                1 -> Icons.Default.Search
+                                                2 -> Icons.Default.AutoAwesome
+                                                3 -> Icons.Default.LibraryMusic
+                                                else -> Icons.Default.Settings
+                                            }
+                                            Icon(icon, title, modifier = Modifier.size(21.dp))
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
                 }
             ) { padding ->
                 Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp)) {
-                    Spacer(Modifier.height(18.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("SONIQ", fontWeight = FontWeight.Black, fontSize = 30.sp, color = Mint)
-                        Spacer(Modifier.weight(1f))
-                        Text("YOUR MUSIC, YOUR WAY", color = Muted, fontSize = 10.sp)
+                    if (!expandedPlayer) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp))
+                                .background(Brush.linearGradient(listOf(SonicViolet, SonicPink))),
+                                contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.GraphicEq, null, tint = SonicInk,
+                                    modifier = Modifier.size(25.dp))
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Text("soniq", fontWeight = FontWeight.ExtraBold,
+                                fontSize = 27.sp, letterSpacing = (-1).sp, color = Color.White)
+                            Text(".", color = SonicPink, fontSize = 27.sp, fontWeight = FontWeight.Black)
+                            Spacer(Modifier.weight(1f))
+                            IconButton(onClick = { selected = 1 },
+                                modifier = Modifier.size(38.dp)) {
+                                Icon(Icons.Default.Search, "Search", tint = Color.White)
+                            }
+                            IconButton(onClick = { selected = 6 },
+                                modifier = Modifier.size(38.dp)) {
+                                Icon(Icons.Default.Tune, "Settings", tint = Color.White)
+                            }
+                        }
+                        Spacer(Modifier.height(18.dp))
                     }
-                    Spacer(Modifier.height(15.dp))
                     pendingDelete?.let { item ->
                         AlertDialog(
                             onDismissRequest = { pendingDelete = null },
@@ -560,130 +594,125 @@ class MainActivity : ComponentActivity() {
                     }
                     playbackError?.let { Text(it, color = Color(0xFFFFAAAA)) }
                     if (expandedPlayer && current != null) {
-                        TextButton(onClick = { expandedPlayer = false }) { Text("← Back") }
-                        Text(current!!.title, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                        Text(current!!.artist, color = Muted)
-                        Text(current!!.source, color = Mint)
-                        if (current!!.genre.isNotBlank()) Text(
-                            "Genre: ${current!!.genre}", color = Muted, fontSize = 12.sp)
-                        Text(audioQuality, color = Muted, fontSize = 12.sp)
-                        Spacer(Modifier.height(25.dp))
-                        if (current!!.artwork.isNotBlank()) {
-                            AsyncImage(model = current!!.artwork, contentDescription = "Album artwork",
-                                modifier = Modifier.fillMaxWidth().height(240.dp))
-                        } else {
-                            Text("♫", fontSize = 90.sp, color = Mint,
-                                modifier = Modifier.fillMaxWidth(),
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        }
-                        if (duration > 0) {
-                            Slider(value = currentPosition.coerceAtMost(duration).toFloat(),
-                                onValueChange = { currentPosition = it.toLong() },
-                                onValueChangeFinished = { controller?.seekTo(currentPosition) },
-                                valueRange = 0f..duration.toFloat())
-                            Text("${currentPosition / 60000}:${(currentPosition / 1000 % 60).toString().padStart(2, '0')} / ${duration / 60000}:${(duration / 1000 % 60).toString().padStart(2, '0')}",
-                                color = Muted)
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            TextButton(onClick = { shuffle = !shuffle; controller?.shuffleModeEnabled = shuffle }) {
-                                Text("⇄", color = if (shuffle) Mint else Muted)
-                            }
-                            TextButton(onClick = { controller?.seekToPreviousMediaItem() }) { Text("⏮") }
-                            Button(onClick = { if (playing) controller?.pause() else controller?.play() }) {
-                                Text(if (playing) "Pause" else "Play")
-                            }
-                            TextButton(onClick = { controller?.seekToNextMediaItem() }) { Text("⏭") }
-                            TextButton(onClick = {
-                                repeat = when (repeat) {
-                                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                                    else -> Player.REPEAT_MODE_OFF
+                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { expandedPlayer = false }) {
+                                    Icon(Icons.Default.KeyboardArrowDown, "Close player",
+                                        tint = Color.White, modifier = Modifier.size(31.dp))
                                 }
-                                controller?.repeatMode = repeat
-                            }) {
-                                Text(if (repeat == Player.REPEAT_MODE_ONE) "↻¹" else "↻",
-                                    color = if (repeat == Player.REPEAT_MODE_OFF) Muted else Mint)
-                            }
-                        }
-                        Row {
-                            OutlinedButton(onClick = {
-                                sleep = when (sleep) { 0 -> 15; 15 -> 30; 30 -> 60; else -> 0 }
-                            }) { Text(if (sleep == 0) "Sleep timer" else "Sleep ${sleep}m") }
-                            Spacer(Modifier.width(10.dp))
-                            OutlinedButton(onClick = {
-                                expandedPlayer = false
-                                selected = 7
-                            }) { Text("Equalizer") }
-                        }
-                        Spacer(Modifier.height(20.dp))
-                        Text("Up next · ${playlistQueue.size}", color = Mint)
-                        LazyColumn {
-                            items(playlistQueue, key = { it.id }) { track ->
-                                Text("${track.title} — ${track.artist}",
-                                    modifier = Modifier.fillMaxWidth()
-                                        .clickable { playSelection(playlistQueue, track) }
-                                        .padding(vertical = 9.dp),
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    } else when (selected) {
-                        0 -> {
-                            Text("Good to have you here.", fontSize = 22.sp,
-                                fontWeight = FontWeight.SemiBold)
-                            Text("Your soundtrack starts here", color = Muted)
-                            Spacer(Modifier.height(14.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                Button(onClick = {
-                                    val songs = TasteEngine(analytics, store.favorites, store.history, weights = settings.weights)
-                                        .recommend((store.favorites + store.history + localTracks +
-                                            importedTracks + results + suggested).distinctBy { it.id },
-                                            settings.discovery)
-                                    if (songs.isNotEmpty()) playSelection(songs, songs.first())
-                                    else selected = 1
-                                }) { Text("▶ Smart Mix") }
-                                OutlinedButton(onClick = {
-                                    val artist = (store.favorites + store.history).firstOrNull()?.artist
-                                    if (artist == null) selected = 1
-                                    else scope.launch {
-                                        recommending = true
-                                        recommendationError = null
-                                        runCatching { Catalog.audius(artist, settings.dataSaver) }
-                                            .onSuccess { suggested = it.filterNot { song ->
-                                                store.favorites.any { saved -> saved.id == song.id } } }
-                                            .onFailure { recommendationError = it.message }
-                                        recommending = false
-                                    }
-                                }) { Text("Discover") }
-                            }
-                            if (recommending) LinearProgressIndicator(Modifier.fillMaxWidth())
-                            recommendationError?.let { Text("Discovery unavailable: $it", color = Color(0xFFFFAAAA)) }
-                            if (suggested.isNotEmpty()) {
-                                SectionLabel("Discover from your artists")
-                                LazyColumn(Modifier.heightIn(max = 190.dp)) {
-                                    items(suggested.take(8), key = { it.id }) { song ->
-                                        TrackRow(song, store.isFavorite(song),
-                                            onPlay = { playSelection(suggested, song) },
-                                            onFavorite = { store.toggleFavorite(song) })
-                                    }
+                                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("NOW PLAYING", color = SonicSubtle, fontSize = 10.sp,
+                                        letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                                    Text(current!!.source.uppercase(), color = SonicCyan,
+                                        fontSize = 10.sp, maxLines = 1)
+                                }
+                                IconButton(onClick = { store.toggleFavorite(current!!) }) {
+                                    Icon(if (store.isFavorite(current!!)) Icons.Default.Favorite
+                                        else Icons.Default.FavoriteBorder,
+                                        "Favorite", tint = if (store.isFavorite(current!!)) SonicPink else Color.White)
                                 }
                             }
                             Spacer(Modifier.height(20.dp))
-                            SectionLabel("Personalized playlists")
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                listOf("Daily Mix", "On Repeat", "Release Radar").forEachIndexed { i, name ->
-                                    if (i == homeMode) Button(onClick = { homeMode = i },
-                                        contentPadding = PaddingValues(horizontal = 8.dp)) {
-                                        Text(name, fontSize = 11.sp)
-                                    } else OutlinedButton(onClick = { homeMode = i },
-                                        contentPadding = PaddingValues(horizontal = 8.dp)) {
-                                        Text(name, fontSize = 11.sp)
-                                    }
+                            SonicPlayerArt(current!!)
+                            Spacer(Modifier.height(32.dp))
+                            Text(current!!.title, fontSize = 25.sp, color = Color.White,
+                                fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(5.dp))
+                            Text(current!!.artist, fontSize = 15.sp, color = SonicSubtle,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(27.dp))
+                            if (duration > 0) {
+                                Slider(value = currentPosition.coerceAtMost(duration).toFloat(),
+                                    onValueChange = { currentPosition = it.toLong() },
+                                    onValueChangeFinished = { controller?.seekTo(currentPosition) },
+                                    valueRange = 0f..duration.toFloat(),
+                                    colors = SliderDefaults.colors(thumbColor = SonicCyan,
+                                        activeTrackColor = SonicCyan, inactiveTrackColor = Color(0xFF353447)),
+                                    modifier = Modifier.fillMaxWidth().height(30.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("${currentPosition / 60000}:${(currentPosition / 1000 % 60).toString().padStart(2, '0')}",
+                                        color = SonicSubtle, fontSize = 11.sp)
+                                    Text("${duration / 60000}:${(duration / 1000 % 60).toString().padStart(2, '0')}",
+                                        color = SonicSubtle, fontSize = 11.sp)
                                 }
                             }
+                            Spacer(Modifier.height(18.dp))
+                            Row(Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = {
+                                    shuffle = !shuffle
+                                    controller?.shuffleModeEnabled = shuffle
+                                }) {
+                                    Icon(Icons.Default.Shuffle, "Shuffle", modifier = Modifier.size(23.dp),
+                                        tint = if (shuffle) SonicCyan else SonicSubtle)
+                                }
+                                IconButton(onClick = { controller?.seekToPreviousMediaItem() }) {
+                                    Icon(Icons.Default.SkipPrevious, "Previous", tint = Color.White,
+                                        modifier = Modifier.size(34.dp))
+                                }
+                                Box(Modifier.size(72.dp).clip(CircleShape).background(SonicCyan)
+                                    .clickable {
+                                        if (playing) controller?.pause() else controller?.play()
+                                    }, contentAlignment = Alignment.Center) {
+                                    Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                        "Play or pause", tint = SonicInk, modifier = Modifier.size(38.dp))
+                                }
+                                IconButton(onClick = { controller?.seekToNextMediaItem() }) {
+                                    Icon(Icons.Default.SkipNext, "Next", tint = Color.White,
+                                        modifier = Modifier.size(34.dp))
+                                }
+                                IconButton(onClick = {
+                                    repeat = when (repeat) {
+                                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                                        else -> Player.REPEAT_MODE_OFF
+                                    }
+                                    controller?.repeatMode = repeat
+                                }) {
+                                    Icon(if (repeat == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne
+                                        else Icons.Default.Repeat, "Repeat", modifier = Modifier.size(23.dp),
+                                        tint = if (repeat == Player.REPEAT_MODE_OFF) SonicSubtle else SonicCyan)
+                                }
+                            }
+                            Spacer(Modifier.height(20.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                TextButton(onClick = {
+                                    sleep = when (sleep) { 0 -> 15; 15 -> 30; 30 -> 60; else -> 0 }
+                                }) {
+                                    Icon(Icons.Default.Bedtime, null, Modifier.size(18.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(if (sleep == 0) "Sleep timer" else "Sleep ${sleep}m")
+                                }
+                                TextButton(onClick = { expandedPlayer = false; selected = 7 }) {
+                                    Icon(Icons.Default.Equalizer, null, Modifier.size(18.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Sound studio")
+                                }
+                            }
+                            Text(audioQuality, color = SonicSubtle, fontSize = 11.sp)
+                            Spacer(Modifier.height(24.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Up next", color = Color.White, fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.weight(1f))
+                                Text("${playlistQueue.size} tracks", color = SonicSubtle, fontSize = 12.sp)
+                            }
                             Spacer(Modifier.height(10.dp))
+                            playlistQueue.take(30).forEach { track ->
+                                SonicTrackRow(track, store.isFavorite(track),
+                                    onPlay = { playSelection(playlistQueue, track) },
+                                    onFavorite = { store.toggleFavorite(track) })
+                            }
+                            Spacer(Modifier.height(18.dp))
+                        }
+                    } else when (selected) {
+                        0 -> {
                             val allHome = (store.favorites + store.history + results +
                                 suggested + localTracks + importedTracks).distinctBy { it.id }
-                            val taste = TasteEngine(analytics, store.favorites, store.history, weights = settings.weights)
+                            val taste = TasteEngine(analytics, store.favorites, store.history,
+                                weights = settings.weights)
                             val rec = when(homeMode) {
                                 1 -> allHome.sortedByDescending { song ->
                                     analytics.events.count { it.trackId == song.id }
@@ -693,23 +722,90 @@ class MainActivity : ComponentActivity() {
                                 }.sortedByDescending { it.releasedAt }
                                 else -> taste.recommend(allHome, settings.discovery)
                             }
-                            if (rec.isEmpty()) {
-                                Text(if (homeMode == 2)
-                                    "No recently released tracks in the current catalog. Search artists to discover new releases."
-                                    else "Play tracks or add favorites to improve your mixes.",
-                                    color = Muted, modifier = Modifier.padding(vertical = 15.dp))
-                            } else {
-                                LazyColumn(Modifier.weight(1f)) {
-                                    items(rec, key = { it.id }) { track ->
-                                        TrackRow(track, store.isFavorite(track),
+                            LazyColumn(Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                item {
+                                    SonicHero(
+                                        onMix = {
+                                            val songs = taste.recommend(allHome, settings.discovery)
+                                            if (songs.isNotEmpty()) playSelection(songs, songs.first())
+                                            else selected = 1
+                                        },
+                                        onDiscover = { selected = 2 }
+                                    )
+                                    Spacer(Modifier.height(23.dp))
+                                    SonicQuickCollections(
+                                        onLiked = { libraryView = 0; selected = 3 },
+                                        onOffline = { libraryView = 2; selected = 3 },
+                                        onPlaylists = { selected = 4 }
+                                    )
+                                    Spacer(Modifier.height(23.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Made for you", color = Color.White, fontSize = 20.sp,
+                                            fontWeight = FontWeight.Bold)
+                                        Spacer(Modifier.weight(1f))
+                                        TextButton(onClick = { selected = 2 }) {
+                                            Text("Discover more", color = SonicCyan, fontSize = 12.sp)
+                                        }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        listOf("Daily Mix", "On Repeat", "New releases").forEachIndexed { i, name ->
+                                            if (homeMode == i)
+                                                Button(onClick = { homeMode = i },
+                                                    contentPadding = PaddingValues(horizontal = 11.dp),
+                                                    shape = RoundedCornerShape(24.dp)) {
+                                                    Text(name, fontSize = 11.sp)
+                                                }
+                                            else OutlinedButton(onClick = { homeMode = i },
+                                                shape = RoundedCornerShape(24.dp),
+                                                contentPadding = PaddingValues(horizontal = 11.dp)) {
+                                                Text(name, fontSize = 11.sp)
+                                            }
+                                        }
+                                    }
+                                    Spacer(Modifier.height(9.dp))
+                                }
+                                if (rec.isNotEmpty()) {
+                                    items(rec.take(40), key = { it.id }) { track ->
+                                        SonicTrackRow(track, store.isFavorite(track),
                                             onPlay = { playSelection(rec, track) },
                                             onFavorite = { store.toggleFavorite(track) })
                                     }
+                                } else {
+                                    item {
+                                        Column(Modifier.fillMaxWidth()
+                                            .clip(RoundedCornerShape(19.dp))
+                                            .background(SonicSurface)
+                                            .padding(20.dp)) {
+                                            Text(if (homeMode == 2)
+                                                "No recent releases in your library"
+                                                else "Your next favorite starts here",
+                                                color = Color.White, fontWeight = FontWeight.Bold)
+                                            Spacer(Modifier.height(6.dp))
+                                            Text("Search for music or import your tracks to build a personalized mix.",
+                                                color = SonicSubtle, fontSize = 12.sp)
+                                            Spacer(Modifier.height(12.dp))
+                                            OutlinedButton(onClick = { selected = 1 }) {
+                                                Icon(Icons.Default.Search, null, Modifier.size(18.dp))
+                                                Spacer(Modifier.width(5.dp))
+                                                Text("Find music")
+                                            }
+                                        }
+                                    }
                                 }
-                            }
-                            if (rec.isEmpty()) {
-                                OutlinedButton(onClick = { selected = 2 }) { Text("Explore live radio") }
-                                OutlinedButton(onClick = { selected = 1 }) { Text("Search free music") }
+                                if (store.history.isNotEmpty()) {
+                                    item {
+                                        Spacer(Modifier.height(16.dp))
+                                        Text("Recently played", fontSize = 20.sp, color = Color.White,
+                                            fontWeight = FontWeight.Bold)
+                                    }
+                                    items(store.history.take(8), key = { "recent:${it.id}" }) { track ->
+                                        SonicTrackRow(track, store.isFavorite(track),
+                                            onPlay = { playSelection(store.history, track) },
+                                            onFavorite = { store.toggleFavorite(track) })
+                                    }
+                                }
+                                item { Spacer(Modifier.height(12.dp)) }
                             }
                         }
                         1 -> {
@@ -955,30 +1051,8 @@ private fun SectionLabel(title: String) {
 }
 
 @Composable
-private fun TrackRow(track: Track, favorite: Boolean, onPlay: () -> Unit, onFavorite: () -> Unit, onDownload: (() -> Unit)? = null, onDelete: (() -> Unit)? = null) {
-    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
-        .background(Surface, RoundedCornerShape(14.dp))
-        .padding(horizontal = 12.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(46.dp).background(Color(0xFF223D3D), RoundedCornerShape(12.dp)),
-            contentAlignment = Alignment.Center) {
-            if (track.artwork.isNotBlank()) {
-                AsyncImage(model = track.artwork, contentDescription = null,
-                    modifier = Modifier.size(46.dp))
-            } else {
-                Text(if (track.source == "Radio") "◉" else "♫", fontSize = 24.sp, color = Mint)
-            }
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f).clickable(onClick = onPlay)) {
-            Text(track.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${track.artist} · ${track.source}", fontSize = 11.sp, color = Muted,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (onDownload != null) TextButton(onClick = onDownload) { Text("↓", fontSize = 21.sp) }
-        if (onDelete != null) TextButton(onClick = onDelete) { Text("✕", fontSize = 17.sp) }
-        TextButton(onClick = onFavorite) { Text(if (favorite) "♥" else "♡", fontSize = 23.sp) }
-        TextButton(onClick = onPlay) { Text("▶", fontSize = 19.sp) }
-    }
+private fun TrackRow(track: Track, favorite: Boolean, onPlay: () -> Unit,
+                     onFavorite: () -> Unit, onDownload: (() -> Unit)? = null,
+                     onDelete: (() -> Unit)? = null) {
+    SonicTrackRow(track, favorite, onPlay, onFavorite, onDownload, onDelete)
 }
