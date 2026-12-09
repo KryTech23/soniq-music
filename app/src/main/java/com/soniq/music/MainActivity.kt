@@ -362,7 +362,7 @@ class MainActivity : ComponentActivity() {
         var importedTracks by remember { mutableStateOf(offline.tracks()) }
         var importing by remember { mutableStateOf(false) }
         var storageSize by remember { mutableLongStateOf(offline.storageBytes()) }
-        var libraryView by remember { mutableIntStateOf(0) }
+        var libraryView by remember { mutableIntStateOf(1) }
         var libraryFilter by remember { mutableStateOf("") }
         var homeMode by remember { mutableIntStateOf(0) }
         var pendingDelete by remember { mutableStateOf<Track?>(null) }
@@ -460,6 +460,14 @@ class MainActivity : ComponentActivity() {
             if (granted) {
                 scope.launch { localTracks = runCatching { Catalog.local(this@MainActivity) }.getOrDefault(emptyList()) }
             } else { error = "Allow audio access in Android Settings to show your local music." }
+        }
+        LaunchedEffect(selected) {
+            if (selected == 3 &&
+                ContextCompat.checkSelfPermission(this@MainActivity, permission) != PackageManager.PERMISSION_GRANTED) {
+                permissionLauncher.launch(permission)
+            } else if (selected == 3) {
+                localTracks = runCatching { Catalog.local(this@MainActivity) }.getOrDefault(emptyList())
+            }
         }
         LaunchedEffect(Unit) {
             if (ContextCompat.checkSelfPermission(this@MainActivity, permission) == PackageManager.PERMISSION_GRANTED) {
@@ -733,13 +741,13 @@ class MainActivity : ComponentActivity() {
                                         },
                                         onDiscover = { selected = 2 }
                                     )
-                                    Spacer(Modifier.height(23.dp))
+                                    Spacer(Modifier.height(18.dp))
                                     SonicQuickCollections(
                                         onLiked = { libraryView = 0; selected = 3 },
                                         onOffline = { libraryView = 2; selected = 3 },
                                         onPlaylists = { selected = 4 }
                                     )
-                                    Spacer(Modifier.height(23.dp))
+                                    Spacer(Modifier.height(18.dp))
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text("Made for you", color = Color.White, fontSize = 20.sp,
                                             fontWeight = FontWeight.Bold)

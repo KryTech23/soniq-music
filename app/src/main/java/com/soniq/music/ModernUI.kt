@@ -49,36 +49,95 @@ fun CoverArt(url: String, modifier: Modifier = Modifier, radius: Int = 14) {
 
 @Composable
 fun SonicHero(onMix: () -> Unit, onDiscover: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
-        .background(heroBrush).border(1.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(26.dp))
-        .padding(20.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.clip(CircleShape).background(SonicCyan.copy(alpha = .14f))
-                .padding(horizontal = 12.dp, vertical = 6.dp)) {
-                Text("✦  YOUR DAILY SOUNDTRACK", color = SonicCyan,
-                    fontSize = 10.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
+    Row(Modifier.fillMaxWidth().height(174.dp)
+        .clip(RoundedCornerShape(24.dp))
+        .background(Brush.linearGradient(listOf(Color(0xFF423269), Color(0xFF222D52), Color(0xFF14282C))))
+        .clickable(onClick = onMix).padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+            Text("YOUR DAILY MIX", color = SonicCyan, fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold, letterSpacing = 1.3.sp)
+            Spacer(Modifier.height(8.dp))
+            Text("Your sound.\nOn repeat.", color = Color.White, fontSize = 25.sp,
+                lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp)
+            Spacer(Modifier.height(13.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(36.dp).clip(CircleShape).background(SonicCyan)
+                    .clickable(onClick = onMix), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.PlayArrow, null, tint = SonicInk)
+                }
+                Spacer(Modifier.width(10.dp))
+                Text("PLAY YOUR MIX", color = Color.White,
+                    fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.sp)
             }
         }
-        Spacer(Modifier.height(16.dp))
-        Text("Find your\nfrequency.", color = Color.White, fontSize = 31.sp,
-            lineHeight = 35.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.2).sp)
-        Spacer(Modifier.height(7.dp))
-        Text("Fresh discoveries. Your favorites. One place.", color = Color(0xFFD5CEE9),
-            fontSize = 13.sp, lineHeight = 19.sp)
-        Spacer(Modifier.height(20.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = onMix, shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = SonicCyan, contentColor = SonicInk)) {
-                Icon(Icons.Default.PlayArrow, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Play my mix", fontWeight = FontWeight.Bold)
+        Box(Modifier.width(130.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(124.dp).clip(CircleShape)
+                .background(Brush.sweepGradient(listOf(
+                    Color(0xFFAA89FF), Color(0xFF4ADCCE), Color(0xFFFF83B9), Color(0xFFAA89FF)))),
+                contentAlignment = Alignment.Center) {
+                Box(Modifier.size(99.dp).clip(CircleShape).background(Color(0xFF1C1C30)),
+                    contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(24.dp).clip(CircleShape).background(SonicCyan))
+                }
             }
-            OutlinedButton(onClick = onDiscover, shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = .38f))) {
-                Icon(Icons.Default.AutoAwesome, null, Modifier.size(16.dp))
-                Spacer(Modifier.width(5.dp))
-                Text("Explore", color = Color.White)
-            }
+        }
+    }
+}
+
+@Composable
+fun SonicFeatureCard(title: String, subtitle: String, color: Color,
+                     icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+        .background(SonicSurface).clickable(onClick = onClick).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
+            .background(color.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = color, modifier = Modifier.size(25.dp))
+        }
+        Spacer(Modifier.width(13.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(subtitle, fontSize = 12.sp, color = SonicSubtle)
+        }
+        Icon(Icons.Default.ChevronRight, null, tint = SonicSubtle)
+    }
+}
+
+@Composable
+fun SonicSectionTitle(title: String, actionLabel: String? = null, action: (() -> Unit)? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth()) {
+        Text(title, color = Color.White, fontSize = 21.sp,
+            fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp,
+            modifier = Modifier.weight(1f))
+        if (actionLabel != null && action != null) {
+            TextButton(onClick = action) { Text(actionLabel, color = SonicCyan, fontSize = 12.sp) }
+        }
+    }
+}
+
+@Composable
+fun SonicEmptyState(
+    title: String, subtitle: String, actionText: String, onAction: () -> Unit,
+    icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Default.LibraryMusic
+) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 18.dp)
+        .clip(RoundedCornerShape(22.dp)).background(SonicSurface).padding(22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(62.dp).clip(RoundedCornerShape(19.dp))
+            .background(SonicViolet.copy(alpha = .18f)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = SonicViolet, modifier = Modifier.size(29.dp))
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(title, color = Color.White, fontSize = 17.sp,
+            fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(5.dp))
+        Text(subtitle, color = SonicSubtle, fontSize = 12.sp,
+            textAlign = TextAlign.Center, lineHeight = 18.sp)
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = onAction, shape = RoundedCornerShape(12.dp)) {
+            Text(actionText, fontWeight = FontWeight.Bold)
         }
     }
 }
