@@ -54,12 +54,16 @@ fun Modifier.soniqTrackSwipe(onNext: () -> Unit, onPrevious: () -> Unit): Modifi
                 change.consume()
             },
             onDragEnd = {
-                if (dragged < -threshold) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    next()
-                } else if (dragged > threshold) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    previous()
+                when (classifyTrackSwipe(dragged, threshold)) {
+                    TrackSwipe.NEXT -> {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        next()
+                    }
+                    TrackSwipe.PREVIOUS -> {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        previous()
+                    }
+                    TrackSwipe.NONE -> Unit
                 }
                 dragged = 0f
             },
