@@ -18,9 +18,9 @@ class LaunchSmokeTest {
     @Test
     fun canOpenHomeAndNavigateWithoutCrashing() {
         composeRule.waitUntil(timeoutMillis = 20000) {
-            composeRule.onAllNodesWithText("SONIQ").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("soniq").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("SONIQ").assertExists()
+        composeRule.onNodeWithText("soniq").assertExists()
         composeRule.onNodeWithText("Search").performClick()
         composeRule.onNodeWithText("Search music & live radio").assertExists()
         composeRule.onNodeWithText("Library").performClick()
