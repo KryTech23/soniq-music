@@ -130,7 +130,11 @@ fun MusicSearchScreen(
                     "Search again", search, Icons.Default.Search
                 )
             }
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 100.dp)
+            ) {
                 items(actualResults, key = { it.id }) { track ->
                     SonicTrackRow(track, isLiked(track),
                         onPlay = { play(actualResults, track) },
@@ -138,7 +142,7 @@ fun MusicSearchScreen(
                         onDownload = if (track.source == "Public domain archive")
                             ({ download(track) }) else null)
                 }
-                item { Spacer(Modifier.height(12.dp)) }
+                item { Spacer(Modifier.height(20.dp)) }
             }
         }
     }
@@ -242,13 +246,17 @@ fun MusicLibraryScreen(
                 if (selected == 0) ({ onSelected(1) }) else onImport,
                 Icons.Default.LibraryMusic)
         } else {
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 100.dp)
+            ) {
                 items(showing, key = { it.id }) { song ->
                     SonicTrackRow(song, isLiked(song), onPlay = { onPlay(showing, song) },
                         onFavorite = { toggleLiked(song) },
                         onDelete = if (selected == 2) ({ onDelete(song) }) else null)
                 }
-                item { Spacer(Modifier.height(12.dp)) }
+                item { Spacer(Modifier.height(20.dp)) }
             }
         }
     }

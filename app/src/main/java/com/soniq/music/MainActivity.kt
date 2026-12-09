@@ -508,7 +508,7 @@ class MainActivity : ComponentActivity() {
                 containerColor = Background,
                 bottomBar = {
                     if (!expandedPlayer) {
-                        Column(Modifier.background(Background)) {
+                        Column(Modifier.fillMaxWidth().background(Background)) {
                             current?.let { track ->
                                 SonicMiniPlayer(
                                     track = track,
@@ -523,7 +523,7 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                             NavigationBar(containerColor = Background, tonalElevation = 0.dp,
-                                modifier = Modifier.height(68.dp)) {
+                                modifier = Modifier.height(80.dp)) {
                                 navigation.forEachIndexed { i, title ->
                                     val selectedTab = selected == destinations[i]
                                     NavigationBarItem(
