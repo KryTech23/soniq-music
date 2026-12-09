@@ -6,6 +6,7 @@ import android.media.audiofx.AudioEffect
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import kotlinx.coroutines.delay
+import coil.compose.AsyncImage
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
@@ -105,6 +106,24 @@ class MusicStore(context: Context) {
         history = (listOf(track) + history.filterNot { it.id == track.id }).take(150)
         save("history", history)
     }
+
+    /** Restores favorite and recent tracks from a SONIQ JSON backup. */
+    fun restoreBackup(content: String): Boolean = runCatching {
+        val root = JSONObject(content)
+        require(root.optInt("version") == 1)
+        fun readTracks(arr: JSONArray): List<Track> = (0 until arr.length()).map { i ->
+            val t = arr.getJSONObject(i)
+            Track(t.optString("id"), t.optString("title"), t.optString("artist"),
+                t.optString("url"), t.optString("source"), t.optString("artwork"), t.optLong("duration"))
+        }
+        val newFavorites = readTracks(root.getJSONArray("favorites"))
+        val newHistory = readTracks(root.getJSONArray("history"))
+        favorites = newFavorites.distinctBy { it.id }
+        history = newHistory.distinctBy { it.id }
+        save("favorites", favorites)
+        save("history", history)
+        true
+    }.getOrDefault(false)
 
     fun recommendations(): List<Track> {
         // Local-first behavioral recommendation baseline:
@@ -269,6 +288,9 @@ class MainActivity : ComponentActivity() {
         var error by remember { mutableStateOf<String?>(null) }
         var searchProvider by remember { mutableStateOf("Audius") }
         var requested by remember { mutableStateOf(false) }
+        var suggested by remember { mutableStateOf<List<Track>>(emptyList()) }
+        var recommending by remember { mutableStateOf(false) }
+        var recommendationError by remember { mutableStateOf<String?>(null) }
         var expandedPlayer by remember { mutableStateOf(false) }
         var shuffle by remember { mutableStateOf(false) }
         var repeat by remember { mutableIntStateOf(Player.REPEAT_MODE_OFF) }
@@ -289,6 +311,9 @@ class MainActivity : ComponentActivity() {
                 }.getOrNull()
                 if (content == null || !playlists.restorePlaylists(content)) {
                     error = "Invalid SONIQ backup file"
+                } else {
+                    store.restoreBackup(content)
+                    error = null
                 }
             }
         }
@@ -400,9 +425,14 @@ class MainActivity : ComponentActivity() {
                         Text(current!!.artist, color = Muted)
                         Text(current!!.source, color = Mint)
                         Spacer(Modifier.height(25.dp))
-                        Text("♫", fontSize = 90.sp, color = Mint,
-                            modifier = Modifier.fillMaxWidth(),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        if (current!!.artwork.isNotBlank()) {
+                            AsyncImage(model = current!!.artwork, contentDescription = "Album artwork",
+                                modifier = Modifier.fillMaxWidth().height(240.dp))
+                        } else {
+                            Text("♫", fontSize = 90.sp, color = Mint,
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        }
                         if (duration > 0) {
                             Slider(value = currentPosition.coerceAtMost(duration).toFloat(),
                                 onValueChange = { currentPosition = it.toLong() },
@@ -460,7 +490,41 @@ class MainActivity : ComponentActivity() {
                             Text("Good to have you here.", fontSize = 22.sp,
                                 fontWeight = FontWeight.SemiBold)
                             Text("Your soundtrack starts here", color = Muted)
-                            Spacer(Modifier.height(24.dp))
+                            Spacer(Modifier.height(14.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Button(onClick = {
+                                    val songs = (store.favorites + store.history + localTracks)
+                                        .distinctBy { it.id }.shuffled()
+                                    if (songs.isNotEmpty()) playSelection(songs, songs.first())
+                                    else selected = 1
+                                }) { Text("▶ Smart Mix") }
+                                OutlinedButton(onClick = {
+                                    val artist = (store.favorites + store.history).firstOrNull()?.artist
+                                    if (artist == null) selected = 1
+                                    else scope.launch {
+                                        recommending = true
+                                        recommendationError = null
+                                        runCatching { Catalog.audius(artist) }
+                                            .onSuccess { suggested = it.filterNot { song ->
+                                                store.favorites.any { saved -> saved.id == song.id } } }
+                                            .onFailure { recommendationError = it.message }
+                                        recommending = false
+                                    }
+                                }) { Text("Discover") }
+                            }
+                            if (recommending) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            recommendationError?.let { Text("Discovery unavailable: $it", color = Color(0xFFFFAAAA)) }
+                            if (suggested.isNotEmpty()) {
+                                SectionLabel("Discover from your artists")
+                                LazyColumn(Modifier.heightIn(max = 190.dp)) {
+                                    items(suggested.take(8), key = { it.id }) { song ->
+                                        TrackRow(song, store.isFavorite(song),
+                                            onPlay = { playSelection(suggested, song) },
+                                            onFavorite = { store.toggleFavorite(song) })
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(20.dp))
                             SectionLabel("Made for you")
                             val rec = store.recommendations()
                             if (rec.isEmpty()) {
@@ -591,7 +655,12 @@ private fun TrackRow(track: Track, favorite: Boolean, onPlay: () -> Unit, onFavo
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(46.dp).background(Color(0xFF223D3D), RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center) {
-            Text(if (track.source == "Radio") "◉" else "♫", fontSize = 24.sp, color = Mint)
+            if (track.artwork.isNotBlank()) {
+                AsyncImage(model = track.artwork, contentDescription = null,
+                    modifier = Modifier.size(46.dp))
+            } else {
+                Text(if (track.source == "Radio") "◉" else "♫", fontSize = 24.sp, color = Mint)
+            }
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f).clickable(onClick = onPlay)) {
