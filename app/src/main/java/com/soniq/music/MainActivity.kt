@@ -245,6 +245,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var offline: OfflineLibrary
     private lateinit var settings: SoniqSettings
     private lateinit var sound: AudioFxSettings
+    private lateinit var djMode: DjModeStore
     private var listenedMs = 0L
     private var lastPlaybackMark = 0L
     private var completedLogged = false
@@ -282,6 +283,7 @@ class MainActivity : ComponentActivity() {
         offline = OfflineLibrary(this)
         settings = SoniqSettings(this)
         sound = AudioFxSettings(this)
+        djMode = DjModeStore(this)
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         controllerFuture = MediaController.Builder(this, token).buildAsync()
         controllerFuture?.addListener({
@@ -778,10 +780,29 @@ class MainActivity : ComponentActivity() {
                                     Spacer(Modifier.width(5.dp))
                                     Text(if (lyricsOpen) "Artwork" else "Lyrics")
                                 }
+                                TextButton(onClick = { expandedPlayer = false; selected = 8 }) {
+                                    Icon(Icons.Default.GraphicEq, null, Modifier.size(18.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("DJ Mix")
+                                }
                                 TextButton(onClick = { expandedPlayer = false; selected = 7 }) {
                                     Icon(Icons.Default.Equalizer, null, Modifier.size(18.dp))
                                     Spacer(Modifier.width(5.dp))
                                     Text("Sound studio")
+                                }
+                            }
+                            if (djMode.enabled) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.GraphicEq, null,
+                                        tint = SonicCyan, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(7.dp))
+                                    Text("DJ BEAT SYNC · ${djMode.targetBpm.toInt()} BPM",
+                                        color = SonicCyan, fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.weight(1f))
+                                    TextButton(onClick = { expandedPlayer = false; selected = 8 }) {
+                                        Text("Mix Studio", color = SonicCyan)
+                                    }
                                 }
                             }
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -1083,6 +1104,22 @@ class MainActivity : ComponentActivity() {
                         7 -> {
                             TextButton(onClick = { selected = 6 }) { Text("← Settings") }
                             AudioFxScreen(sound)
+                        }
+                        8 -> {
+                            DjMixScreen(
+                                mode = djMode,
+                                current = current,
+                                currentMs = currentPosition,
+                                queues = buildList {
+                                    add("Current queue" to playlistQueue)
+                                    add("Liked songs" to store.favorites)
+                                    add("Phone music" to localTracks)
+                                    add("Imported offline" to importedTracks)
+                                    playlists.lists.forEach { add(it.name to it.tracks) }
+                                },
+                                onMixQueue = { tracks, song -> playSelection(tracks, song) },
+                                onClose = { selected = 3 }
+                            )
                         }
                     }
                 }
