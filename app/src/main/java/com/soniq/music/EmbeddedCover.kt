@@ -46,14 +46,26 @@ private fun getEmbeddedCover(context: Context, link: String): Bitmap? = runCatch
         retriever.embeddedPicture
     } finally { retriever.release() }
     if (bytes != null) {
-        val original = BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
-            BitmapFactory.Options().apply { inSampleSize = 2 }) ?: return null
-        val longest = maxOf(original.width, original.height).coerceAtLeast(1)
-        if (longest <= 360) original else {
-            val ratio = 360f / longest
-            Bitmap.createScaledBitmap(original,
-                (original.width * ratio).toInt().coerceAtLeast(1),
-                (original.height * ratio).toInt().coerceAtLeast(1), true)
+        // Read only image dimensions first; avoid allocating full-size embedded
+        // 4000px+ covers when rendering a 52dp song row.
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        val longest = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
+        while (longest / (sample * 2) >= 400) sample *= 2
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
+            BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }) ?: return null
+        val size = maxOf(decoded.width, decoded.height)
+        if (size <= 400) decoded else {
+            val scale = 400f / size
+            val reduced = Bitmap.createScaledBitmap(decoded,
+                (decoded.width * scale).toInt().coerceAtLeast(1),
+                (decoded.height * scale).toInt().coerceAtLeast(1), true)
+            if (reduced !== decoded) decoded.recycle()
+            reduced
         }
     } else if (Build.VERSION.SDK_INT >= 29 && uri.scheme == "content") {
         context.contentResolver.loadThumbnail(uri, Size(320, 320), null)
