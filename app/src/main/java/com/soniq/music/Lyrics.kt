@@ -72,7 +72,7 @@ object LyricLookup {
 
     /** Parses LRC time-stamps, gracefully skipping malformed metadata and lines. */
     fun parseLrc(source: String): List<LyricLine> {
-        val stamp = Regex("""\\[(\\d{1,3}):(\\d{2})(?:\\.(\\d{1,3}))?]""")
+        val stamp = Regex("""\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?]""")
         return source.lineSequence().flatMap { line ->
             val matches = stamp.findAll(line).toList()
             val label = stamp.replace(line, "").trim()
