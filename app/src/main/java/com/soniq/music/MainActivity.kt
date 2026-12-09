@@ -358,6 +358,7 @@ class MainActivity : ComponentActivity() {
         var selected by remember { mutableIntStateOf(0) }
         var query by remember { mutableStateOf("") }
         var results by remember { mutableStateOf<List<Track>>(emptyList()) }
+        var featuredRadio by remember { mutableStateOf<List<Track>>(emptyList()) }
         var localTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
         var importedTracks by remember { mutableStateOf(offline.tracks()) }
         var importing by remember { mutableStateOf(false) }
@@ -473,10 +474,10 @@ class MainActivity : ComponentActivity() {
             if (ContextCompat.checkSelfPermission(this@MainActivity, permission) == PackageManager.PERMISSION_GRANTED) {
                 localTracks = runCatching { Catalog.local(this@MainActivity) }.getOrDefault(emptyList())
             }
-            results = runCatching { Catalog.radio("") }.getOrDefault(emptyList())
+            featuredRadio = runCatching { Catalog.radio("") }.getOrDefault(emptyList())
         }
 
-        fun find() {
+        fun find(term: String = query) {
             if (!wifiPermitsOnline()) {
                 error = "Wi-Fi-only mode: use Wi-Fi or disable this option in Settings."
                 return
@@ -486,9 +487,9 @@ class MainActivity : ComponentActivity() {
                 error = null
                 val response = runCatching {
                     when (searchProvider) {
-                        "Audius" -> Catalog.audius(query, settings.dataSaver)
-                        "Archive" -> PublicDomainCatalog.search(query)
-                        else -> Catalog.radio(query)
+                        "Audius" -> Catalog.audius(term, settings.dataSaver)
+                        "Archive" -> PublicDomainCatalog.search(term)
+                        else -> Catalog.radio(term)
                     }
                 }
                 response.onSuccess { results = it }
@@ -816,69 +817,42 @@ class MainActivity : ComponentActivity() {
                                 item { Spacer(Modifier.height(12.dp)) }
                             }
                         }
-                        1 -> {
-                            Text("Search music & live radio",
-                                fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(10.dp))
-                            run {
-                                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                                    listOf("Audius", "Radio", "Archive").forEachIndexed { i, p ->
-                                        SegmentedButton(
-                                            selected = searchProvider == p,
-                                            onClick = { searchProvider = p; settings.setProvider(p); results = emptyList() },
-                                            shape = SegmentedButtonDefaults.itemShape(i, 3)
-                                        ) { Text(p) }
+                        1 -> MusicSearchScreen(
+                            query = query,
+                            onQuery = { query = it; if (it.isBlank()) results = emptyList() },
+                            provider = searchProvider,
+                            onProvider = {
+                                searchProvider = it
+                                settings.setProvider(it)
+                                results = emptyList()
+                                query = ""
+                                error = null
+                            },
+                            results = results,
+                            featuredRadio = featuredRadio,
+                            busy = loading,
+                            message = error,
+                            search = { find() },
+                            quickSearch = { term -> query = term; find(term) },
+                            play = { songs, track -> playSelection(songs, track) },
+                            isLiked = { store.isFavorite(it) },
+                            toggleLike = { store.toggleFavorite(it) },
+                            download = { track ->
+                                scope.launch {
+                                    error = "Saving licensed audio…"
+                                    val outcome = withContext(Dispatchers.IO) {
+                                        runCatching { offline.savePublicDomain(track) }
+                                    }
+                                    outcome.onSuccess {
+                                        importedTracks = offline.tracks()
+                                        storageSize = offline.storageBytes()
+                                        error = "Saved offline: ${it.title}"
+                                    }.onFailure {
+                                        error = "Couldn't save track: ${it.message}"
                                     }
                                 }
                             }
-                            OutlinedTextField(
-                                value = query, onValueChange = { query = it },
-                                label = { Text(if (searchProvider == "Radio")
-                                    "Station name or genre" else if (searchProvider == "Archive")
-                                    "Public-domain music or artist" else "Track, artist or genre") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                keyboardActions = KeyboardActions(onSearch = {
-                                    find()
-                                })
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Button(onClick = {
-                                find()
-                            }, modifier = Modifier.fillMaxWidth()) {
-                                Text("Search")
-                            }
-                            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                            error?.let { Text(it, color = Color(0xFFFFA8A8), fontSize = 13.sp) }
-                            Spacer(Modifier.height(10.dp))
-                            SectionLabel("Results · ${results.size}")
-                            if (results.isEmpty() && !loading && error == null) {
-                                Text("Search for something you love.", color = Muted)
-                            }
-                            LazyColumn(Modifier.weight(1f)) {
-                                items(results, key = { it.id }) { track ->
-                                    TrackRow(track, store.isFavorite(track),
-                                        onPlay = { playSelection(results, track) },
-                                        onFavorite = { store.toggleFavorite(track) },
-                                        onDownload = if (track.source == "Public domain archive") ({
-                                            scope.launch {
-                                                error = "Downloading authorized public-domain audio..."
-                                                val attempt = withContext(Dispatchers.IO) {
-                                                    runCatching { offline.savePublicDomain(track) }
-                                                }
-                                                attempt.onSuccess {
-                                                    importedTracks = offline.tracks()
-                                                    storageSize = offline.storageBytes()
-                                                    error = "Saved offline: ${it.title}"
-                                                }.onFailure {
-                                                    error = "Download failed: ${it.message}"
-                                                }
-                                            }
-                                        }) else null)
-                                }
-                            }
-                        }
+                        )
                         2 -> DiscoverScreen(
                             source = suggested + results + store.favorites + store.history +
                                 localTracks + importedTracks,
@@ -956,67 +930,29 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         )
-                        3 -> {
-                            Text("Your library", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(8.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                listOf("Liked", "Phone", "Offline").forEachIndexed { index, name ->
-                                    if (libraryView == index) {
-                                        Button(onClick = { libraryView = index },
-                                            contentPadding = PaddingValues(horizontal = 12.dp)) { Text(name) }
-                                    } else {
-                                        OutlinedButton(onClick = { libraryView = index },
-                                            contentPadding = PaddingValues(horizontal = 12.dp)) { Text(name) }
-                                    }
-                                }
-                            }
-                            Row {
-                                OutlinedButton(onClick = { selected = 4 }) { Text("Playlists") }
-                                Spacer(Modifier.width(8.dp))
-                                OutlinedButton(onClick = { selected = 5 }) { Text("My stats") }
-                            }
-                            if (libraryView == 2) {
-                                Button(onClick = { audioImportLauncher.launch(arrayOf("audio/*", "application/ogg")) }) {
-                                    Text("Import owned audio files for offline use")
-                                }
-                                Text("${storageSize / (1024 * 1024)} MB of private offline audio",
-                                    color = Muted, fontSize = 12.sp)
-                                if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
-                            }
-                            if (libraryView == 1 &&
-                                ContextCompat.checkSelfPermission(this@MainActivity, permission) != PackageManager.PERMISSION_GRANTED) {
-                                Button(onClick = { permissionLauncher.launch(permission) }) {
-                                    Text("Allow Android audio access")
-                                }
-                            }
-                            OutlinedTextField(
-                                value = libraryFilter, onValueChange = { libraryFilter = it },
-                                label = { Text("Filter your library") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            val all = when (libraryView) {
-                                1 -> localTracks
-                                2 -> importedTracks
-                                else -> store.favorites
-                            }
-                            val visible = all.filter {
-                                it.title.contains(libraryFilter, true) ||
-                                    it.artist.contains(libraryFilter, true)
-                            }
-                            SectionLabel("${visible.size} tracks")
-                            if (visible.isEmpty()) Text("No matching music yet.", color = Muted)
-                            LazyColumn(Modifier.weight(1f)) {
-                                items(visible, key = { it.id }) { track ->
-                                    TrackRow(track, store.isFavorite(track),
-                                        onPlay = { playSelection(visible, track) },
-                                        onFavorite = { store.toggleFavorite(track) },
-                                        onDelete = if (libraryView == 2) ({
-                                            pendingDelete = track
-                                        }) else null)
-                                }
-                            }
-                        }
+                        3 -> MusicLibraryScreen(
+                            selected = libraryView,
+                            onSelected = { libraryView = it },
+                            favorites = store.favorites,
+                            phone = localTracks,
+                            offline = importedTracks,
+                            query = libraryFilter,
+                            onQuery = { libraryFilter = it },
+                            hasPermission = ContextCompat.checkSelfPermission(
+                                this@MainActivity, permission) == PackageManager.PERMISSION_GRANTED,
+                            onPermission = { permissionLauncher.launch(permission) },
+                            importing = importing,
+                            storedBytes = storageSize,
+                            onImport = {
+                                audioImportLauncher.launch(arrayOf("audio/*", "application/ogg"))
+                            },
+                            onPlaylists = { selected = 4 },
+                            onStats = { selected = 5 },
+                            onPlay = { songs, track -> playSelection(songs, track) },
+                            isLiked = { store.isFavorite(it) },
+                            toggleLiked = { store.toggleFavorite(it) },
+                            onDelete = { pendingDelete = it }
+                        )
                         4 -> PlaylistsScreen(
                             playlists, store.favorites + store.history + localTracks +
                                 importedTracks + results + suggested,
