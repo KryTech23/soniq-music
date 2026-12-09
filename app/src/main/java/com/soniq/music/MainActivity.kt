@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -164,7 +165,7 @@ object Catalog {
 
     private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
 
-    suspend fun audius(query: String): List<Track> = withContext(Dispatchers.IO) {
+    suspend fun audius(query: String, lowData: Boolean = false): List<Track> = withContext(Dispatchers.IO) {
         val json = JSONObject(fetch("https://discoveryprovider.audius.co/v1/tracks/search?query=${enc(query)}&app_name=SONIQ"))
         val data = json.optJSONArray("data") ?: JSONArray()
         (0 until data.length()).mapNotNull { i ->
@@ -174,7 +175,7 @@ object Catalog {
             Track("audius:$id", t.optString("title", "Unknown track"),
                 t.optJSONObject("user")?.optString("name", "Unknown artist") ?: "Unknown artist",
                 "https://discoveryprovider.audius.co/v1/tracks/$id/stream?app_name=SONIQ",
-                "Audius", t.optJSONObject("artwork")?.optString("480x480", "") ?: "",
+                "Audius", t.optJSONObject("artwork")?.optString(if (lowData) "150x150" else "480x480", "") ?: "",
                 t.optLong("duration") * 1000,
                 genre = t.optString("genre"),
                 releasedAt = runCatching { java.time.Instant.parse(
@@ -260,6 +261,8 @@ class MainActivity : ComponentActivity() {
     }
     private var playlistQueue by mutableStateOf<List<Track>>(emptyList())
     private var playbackError by mutableStateOf<String?>(null)
+    private var audioQuality by mutableStateOf("Actual stream format unavailable")
+    private var pendingPlay: Pair<List<Track>, Track>? = null
     private var controllerFuture: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -276,6 +279,10 @@ class MainActivity : ComponentActivity() {
             runCatching {
                 val c = controllerFuture?.get() ?: return@addListener
                 controller = c
+                pendingPlay?.let { request ->
+                    pendingPlay = null
+                    playSelection(request.first, request.second)
+                }
                 playing = c.isPlaying
                 c.addListener(object : Player.Listener {
                     override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
@@ -329,7 +336,7 @@ class MainActivity : ComponentActivity() {
             prepare()
             play()
         }
-        if (controller == null) playbackError = "Audio engine connecting. Try again."
+        if (controller == null) pendingPlay = tracks to chosen
     }
 
     override fun onDestroy() {
@@ -349,9 +356,11 @@ class MainActivity : ComponentActivity() {
         var storageSize by remember { mutableLongStateOf(offline.storageBytes()) }
         var libraryView by remember { mutableIntStateOf(0) }
         var libraryFilter by remember { mutableStateOf("") }
+        var homeMode by remember { mutableIntStateOf(0) }
+        var pendingDelete by remember { mutableStateOf<Track?>(null) }
         var loading by remember { mutableStateOf(false) }
         var error by remember { mutableStateOf<String?>(null) }
-        var searchProvider by remember { mutableStateOf("Audius") }
+        var searchProvider by remember { mutableStateOf(settings.preferredProvider) }
         var requested by remember { mutableStateOf(false) }
         var suggested by remember { mutableStateOf<List<Track>>(emptyList()) }
         var recommending by remember { mutableStateOf(false) }
@@ -406,6 +415,19 @@ class MainActivity : ComponentActivity() {
                 controller?.let { player ->
                     currentPosition = player.currentPosition.coerceAtLeast(0)
                     duration = player.duration.coerceAtLeast(0)
+                    val format = player.currentTracks.groups.asSequence()
+                        .filter { it.type == C.TRACK_TYPE_AUDIO }
+                        .flatMap { group -> (0 until group.length).asSequence()
+                            .filter { group.isTrackSelected(it) }
+                            .map { group.getTrackFormat(it) } }.firstOrNull()
+                    audioQuality = if (format == null) "Actual stream format unavailable" else {
+                        val codec = format.sampleMimeType?.substringAfterLast('/')?.uppercase()
+                            ?: "UNKNOWN"
+                        val bits = format.bitrate.takeIf { it > 0 }?.let { "${it / 1000} kbps" }
+                        val rate = format.sampleRate.takeIf { it > 0 }?.let {
+                            "${it / 1000.0} kHz" }
+                        listOfNotNull(codec, bits, rate).joinToString(" · ")
+                    }
                     if (player.isPlaying) {
                         val now = android.os.SystemClock.elapsedRealtime()
                         if (lastPlaybackMark != 0L) listenedMs += (now - lastPlaybackMark).coerceIn(0L, 1500L)
@@ -448,7 +470,7 @@ class MainActivity : ComponentActivity() {
                 error = null
                 val response = runCatching {
                     when (searchProvider) {
-                        "Audius" -> Catalog.audius(query)
+                        "Audius" -> Catalog.audius(query, settings.dataSaver)
                         "Archive" -> PublicDomainCatalog.search(query)
                         else -> Catalog.radio(query)
                     }
@@ -521,6 +543,9 @@ class MainActivity : ComponentActivity() {
                         Text(current!!.title, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                         Text(current!!.artist, color = Muted)
                         Text(current!!.source, color = Mint)
+                        if (current!!.genre.isNotBlank()) Text(
+                            "Genre: ${current!!.genre}", color = Muted, fontSize = 12.sp)
+                        Text(audioQuality, color = Muted, fontSize = 12.sp)
                         Spacer(Modifier.height(25.dp))
                         if (current!!.artwork.isNotBlank()) {
                             AsyncImage(model = current!!.artwork, contentDescription = "Album artwork",
@@ -588,8 +613,10 @@ class MainActivity : ComponentActivity() {
                             Spacer(Modifier.height(14.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Button(onClick = {
-                                    val songs = (store.favorites + store.history + localTracks)
-                                        .distinctBy { it.id }.shuffled()
+                                    val songs = TasteEngine(analytics, store.favorites, store.history)
+                                        .recommend((store.favorites + store.history + localTracks +
+                                            importedTracks + results + suggested).distinctBy { it.id },
+                                            settings.discovery)
                                     if (songs.isNotEmpty()) playSelection(songs, songs.first())
                                     else selected = 1
                                 }) { Text("▶ Smart Mix") }
@@ -599,7 +626,7 @@ class MainActivity : ComponentActivity() {
                                     else scope.launch {
                                         recommending = true
                                         recommendationError = null
-                                        runCatching { Catalog.audius(artist) }
+                                        runCatching { Catalog.audius(artist, settings.dataSaver) }
                                             .onSuccess { suggested = it.filterNot { song ->
                                                 store.favorites.any { saved -> saved.id == song.id } } }
                                             .onFailure { recommendationError = it.message }
@@ -620,16 +647,41 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             Spacer(Modifier.height(20.dp))
-                            SectionLabel("Made for you")
-                            val rec = store.recommendations()
+                            SectionLabel("Personalized playlists")
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                listOf("Daily Mix", "On Repeat", "Release Radar").forEachIndexed { i, name ->
+                                    if (i == homeMode) Button(onClick = { homeMode = i },
+                                        contentPadding = PaddingValues(horizontal = 8.dp)) {
+                                        Text(name, fontSize = 11.sp)
+                                    } else OutlinedButton(onClick = { homeMode = i },
+                                        contentPadding = PaddingValues(horizontal = 8.dp)) {
+                                        Text(name, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            val allHome = (store.favorites + store.history + results +
+                                suggested + localTracks + importedTracks).distinctBy { it.id }
+                            val taste = TasteEngine(analytics, store.favorites, store.history)
+                            val rec = when(homeMode) {
+                                1 -> allHome.sortedByDescending { song ->
+                                    analytics.events.count { it.trackId == song.id }
+                                }.take(40)
+                                2 -> allHome.filter {
+                                    it.releasedAt > System.currentTimeMillis() - 30L * 24 * 3600 * 1000
+                                }.sortedByDescending { it.releasedAt }
+                                else -> taste.recommend(allHome, settings.discovery)
+                            }
                             if (rec.isEmpty()) {
-                                Text("Play some tracks or save favorites to personalize this space.",
+                                Text(if (homeMode == 2)
+                                    "No recently released tracks in the current catalog. Search artists to discover new releases."
+                                    else "Play tracks or add favorites to improve your mixes.",
                                     color = Muted, modifier = Modifier.padding(vertical = 15.dp))
                             } else {
                                 LazyColumn(Modifier.weight(1f)) {
                                     items(rec, key = { it.id }) { track ->
                                         TrackRow(track, store.isFavorite(track),
-                                            onPlay = { start(track) },
+                                            onPlay = { playSelection(rec, track) },
                                             onFavorite = { store.toggleFavorite(track) })
                                     }
                                 }
@@ -648,7 +700,7 @@ class MainActivity : ComponentActivity() {
                                     listOf("Audius", "Radio", "Archive").forEachIndexed { i, p ->
                                         SegmentedButton(
                                             selected = searchProvider == p,
-                                            onClick = { searchProvider = p; results = emptyList() },
+                                            onClick = { searchProvider = p; settings.setProvider(p); results = emptyList() },
                                             shape = SegmentedButtonDefaults.itemShape(i, 3)
                                         ) { Text(p) }
                                     }
@@ -722,7 +774,7 @@ class MainActivity : ComponentActivity() {
                                         .topArtistSeeds().take(3)
                                     val discovered = mutableListOf<Track>()
                                     for (seed in seeds) {
-                                        runCatching { Catalog.audius(seed) }
+                                        runCatching { Catalog.audius(seed, settings.dataSaver) }
                                             .onSuccess { discovered.addAll(it) }
                                     }
                                     suggested = discovered.distinctBy { it.id }
@@ -748,7 +800,7 @@ class MainActivity : ComponentActivity() {
                                         else -> "night jazz"
                                     }
                                     val candidates = if (wifiPermitsOnline())
-                                        runCatching { Catalog.audius(phrase) }.getOrDefault(emptyList())
+                                        runCatching { Catalog.audius(phrase, settings.dataSaver) }.getOrDefault(emptyList())
                                     else emptyList()
                                     val all = (candidates + results + store.favorites + store.history +
                                         localTracks + importedTracks).distinctBy { it.id }
@@ -764,7 +816,7 @@ class MainActivity : ComponentActivity() {
                                 scope.launch {
                                     recommending = true
                                     val candidates = if (wifiPermitsOnline())
-                                        runCatching { Catalog.audius(seed.artist) }.getOrDefault(emptyList())
+                                        runCatching { Catalog.audius(seed.artist, settings.dataSaver) }.getOrDefault(emptyList())
                                     else emptyList()
                                     val radio = TasteEngine(analytics, store.favorites, store.history)
                                         .recommend((candidates + store.favorites + store.history +

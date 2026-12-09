@@ -69,6 +69,21 @@ class PlaylistStore(context: Context) {
         }
         save()
     }
+    fun move(id: String, track: Track, direction: Int) {
+        lists = lists.map { playlist ->
+            if (playlist.id != id) playlist else {
+                val songs = playlist.tracks.toMutableList()
+                val from = songs.indexOfFirst { it.id == track.id }
+                val to = from + direction
+                if (from >= 0 && to in songs.indices) {
+                    val selected = songs.removeAt(from)
+                    songs.add(to, selected)
+                }
+                playlist.copy(tracks = songs)
+            }
+        }
+        save()
+    }
     fun remove(id: String, track: Track) {
         lists = lists.map {
             if (it.id == id) it.copy(tracks = it.tracks.filterNot { x -> x.id == track.id }) else it
@@ -164,10 +179,14 @@ fun PlaylistsScreen(
                             Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(track.artist, style = MaterialTheme.typography.bodySmall)
                         }
+                        if (!picking) {
+                            TextButton(onClick = { repo.move(selected.id, track, -1) }) { Text("↑") }
+                            TextButton(onClick = { repo.move(selected.id, track, 1) }) { Text("↓") }
+                        }
                         TextButton(onClick = {
                             if (picking) repo.add(selected.id, track)
                             else repo.remove(selected.id, track)
-                        }) { Text(if (picking) "+ Add" else "Remove") }
+                        }) { Text(if (picking) "+ Add" else "×") }
                     }
                     HorizontalDivider()
                 }

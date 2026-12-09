@@ -2,6 +2,8 @@ package com.soniq.music
 
 import android.content.Context
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -120,7 +122,7 @@ fun SettingsScreen(
     onAudioFx: () -> Unit
 ) {
     var confirmClear by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(12.dp))
         Text("Private by default: your music profile remains on your phone.")
@@ -136,8 +138,16 @@ fun SettingsScreen(
             Switch(checked = settings.limitMobileData, onCheckedChange = { settings.setWifiOnly(it) })
         }
         Spacer(Modifier.height(12.dp))
-        Text("Network image cache: ${cacheSizeBytes / (1024 * 1024)} MB")
+        Text("Private offline music: ${cacheSizeBytes / (1024 * 1024)} MB")
         OutlinedButton(onClick = onClearCache) { Text("Clear image cache") }
+        Row {
+            Column(Modifier.weight(1f)) {
+                Text("Use smaller album artwork")
+                Text("Reduces image data usage", style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = settings.dataSaver,
+                onCheckedChange = { settings.updateDataSaverPreference(it) })
+        }
         Spacer(Modifier.height(6.dp))
         OutlinedButton(onClick = onBackup) { Text("Export full library backup") }
         OutlinedButton(onClick = onRestore) { Text("Restore full library backup") }
