@@ -1,0 +1,138 @@
+package com.soniq.music
+
+import android.content.Context
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+/** Preferences are local. The disclosure explicitly names unimplemented DSP features. */
+class SoniqSettings(context: Context) {
+    private val prefs = context.getSharedPreferences("soniq_settings", Context.MODE_PRIVATE)
+    var discovery by mutableIntStateOf(prefs.getInt("discovery", 30))
+        private set
+    var preferredProvider by mutableStateOf(prefs.getString("provider", "Audius") ?: "Audius")
+        private set
+    var dataSaver by mutableStateOf(prefs.getBoolean("dataSaver", false))
+        private set
+    var limitMobileData by mutableStateOf(prefs.getBoolean("wifiOnly", false))
+        private set
+    fun setDiscovery(value: Int) { discovery = value; prefs.edit().putInt("discovery", value).apply() }
+    fun setProvider(value: String) {
+        preferredProvider = value
+        prefs.edit().putString("provider", value).apply()
+    }
+    fun setDataSaver(value: Boolean) { dataSaver = value; prefs.edit().putBoolean("dataSaver", value).apply() }
+    fun setWifiOnly(value: Boolean) { limitMobileData = value; prefs.edit().putBoolean("wifiOnly", value).apply() }
+}
+
+@Composable
+fun DiscoverScreen(
+    source: List<Track>,
+    favorites: List<Track>,
+    history: List<Track>,
+    listening: ListeningEngine,
+    discovery: Int,
+    updateDiscovery: (Int) -> Unit,
+    onPlay: (List<Track>, Track) -> Unit,
+    onFavorite: (Track) -> Unit,
+    onFetchArtists: () -> Unit,
+    working: Boolean,
+    error: String?
+) {
+    val taste = remember(source, favorites, history, listening.events.size, discovery) {
+        TasteEngine(listening, favorites, history)
+    }
+    val ranked = remember(source, favorites, history, listening.events.size, discovery) {
+        taste.recommend(source, discovery)
+    }
+    Column(Modifier.fillMaxSize()) {
+        Text("Discover", style = MaterialTheme.typography.headlineMedium)
+        Spacer(Modifier.height(8.dp))
+        Text("On-device recommendations from your artists, favorites and listening habits.",
+            style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(14.dp))
+        Text("Discovery level: $discovery%")
+        Slider(value = discovery.toFloat(), onValueChange = { updateDiscovery(it.toInt()) },
+            valueRange = 0f..100f)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Familiar", style = MaterialTheme.typography.labelSmall)
+            Text("New discoveries", style = MaterialTheme.typography.labelSmall)
+        }
+        Spacer(Modifier.height(8.dp))
+        Button(onClick = onFetchArtists, enabled = !working) {
+            Text(if (working) "Finding tracks…" else "Find music like my favorites")
+        }
+        if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Spacer(Modifier.height(14.dp))
+        Text("Recommended for you · ${ranked.size}", style = MaterialTheme.typography.titleMedium)
+        LazyColumn {
+            items(ranked, key = { it.id }) { track ->
+                ListItem(
+                    headlineContent = { Text(track.title, maxLines = 1) },
+                    supportingContent = { Text("${track.artist} · ${track.source}", maxLines = 1) },
+                    trailingContent = {
+                        Row {
+                            TextButton(onClick = { onFavorite(track) }) { Text("♥") }
+                            TextButton(onClick = { onPlay(ranked, track) }) { Text("▶") }
+                        }
+                    })
+                HorizontalDivider()
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsScreen(
+    settings: SoniqSettings,
+    listening: ListeningEngine,
+    cacheSizeBytes: Long,
+    onClearCache: () -> Unit,
+    onClearHistory: () -> Unit,
+    onBackup: () -> Unit,
+    onRestore: () -> Unit
+) {
+    var confirmClear by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        Text("Settings", style = MaterialTheme.typography.headlineMedium)
+        Spacer(Modifier.height(12.dp))
+        Text("Private by default: your music profile remains on your phone.")
+        Spacer(Modifier.height(16.dp))
+        Text("Discover new music: ${settings.discovery}%")
+        Slider(value = settings.discovery.toFloat(), onValueChange = { settings.setDiscovery(it.toInt()) },
+            valueRange = 0f..100f)
+        Row {
+            Column(Modifier.weight(1f)) {
+                Text("Wi-Fi only for online search")
+                Text("Reduces cellular data usage", style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = settings.limitMobileData, onCheckedChange = { settings.setWifiOnly(it) })
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("Network image cache: ${cacheSizeBytes / (1024 * 1024)} MB")
+        OutlinedButton(onClick = onClearCache) { Text("Clear image cache") }
+        Spacer(Modifier.height(6.dp))
+        OutlinedButton(onClick = onBackup) { Text("Export full library backup") }
+        OutlinedButton(onClick = onRestore) { Text("Restore full library backup") }
+        OutlinedButton(onClick = { confirmClear = true }) { Text("Clear listening analytics") }
+        Spacer(Modifier.height(8.dp))
+        Text("Audio quality follows the selected provider and its available stream. " +
+            "Gapless support depends on source format; universal lossless conversion, " +
+            "custom crossfade, and Spotify/YouTube subscriptions are not provided.",
+            style = MaterialTheme.typography.bodySmall)
+        if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false },
+            title = { Text("Clear listening analytics?") },
+            text = { Text("This deletes recorded listening statistics on your phone.") },
+            confirmButton = {
+                TextButton(onClick = { onClearHistory(); confirmClear = false }) { Text("Clear") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text("Cancel") }
+            })
+    }
+}

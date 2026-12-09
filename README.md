@@ -1,32 +1,32 @@
-# SONIQ — device-first Android music app
+# SONIQ Android Music
 
-Version 0.3.0. Kotlin, Jetpack Compose, Media3, Android 8.0+.
+SONIQ is a device-first native Android player, built with Kotlin, Jetpack Compose and Android Media3.
 
-## Available features
-- Local audio scanning and offline local playback.
-- Internet radio station directory and stream playback.
-- Audius public track search and stream requests (may require provider API authentication).
-- Background MediaSession playback with Android controls.
-- Favorites, recent tracks and local interest-weighted recommendations.
-- Playlists: create, rename, remove, add tracks, remove tracks, play sequentially.
-- Expanded Now Playing: seeking, shuffle, repeat, next/previous, sleep timer (15/30/60 minutes).
-- Device system equalizer shortcut when available.
-- Local listening insights.
-- Album artwork loading where provided by music sources.
-- Smart Mix personalized queue from recent/favorite songs, and discovery using recent artists.
-- Export library backup as JSON and import playlists from a compatible backup.
-- No account, no app-inserted ads, no cloud database.
+**Current version:** 0.4.0 (development build). Built by GitHub Actions; device functionality requires validation.
 
-## Get an APK
-Open [GitHub Actions](https://github.com/KryTech23/soniq-music/actions/workflows/android-apk.yml).
-Download the SONIQ-Android-APK artifact from the latest successful build, unzip, and install app-debug.apk.
+## What works in code
+- Playback of device music with offline accessibility and MediaStore access.
+- Playback from external free sources: Audius search (public API may require credentials), Radio Browser (availability varies).
+- Background playback via MediaSessionService, media controls, Bluetooth/headset transport.
+- Player controls: play/pause, skip, seek, shuffle, repeat, 15/30/60-minute sleep timer.
+- Album artwork, favorites, song history, playlists (create/delete/rename/add/remove), JSON backup & restore.
+- Listening events and completion/skip-based personalization, artist affinity, recommendation ranking, discovery slider, artist-driven online discovery.
+- Listening insights (total minutes, weekly listens, top artists and songs, time-of-day patterns).
+- Local-first privacy, no app accounts or app-embedded advertisements.
 
-## Limitations / verification
-GitHub Actions verifies compilation and artifact creation only. This does not mean physical-device
-playback or external APIs were tested. Internet radio stations may contain broadcaster ads.
-Audius can require an API key; no paid catalog access is bypassed.
-Offline downloads, Spotify-scale recommendations, streaming lyrics, custom lossless processing,
-crossfade, BPM DJ and arbitrary ad removal are not implemented.
-JSON backup export includes playlists, favorites and history but import restores playlists, favorites and history.
-Debug builds are not release-signed; upgrade between independent debug builds may require uninstall.
-Uninstalling deletes app data: export backups first.
+## Install
+1. Visit [GitHub Actions](https://github.com/KryTech23/soniq-music/actions/workflows/android-apk.yml).
+2. Open the newest **successful** build.
+3. Under **Artifacts**, download **SONIQ-Android-APK** and extract `app-debug.apk`.
+4. Transfer to Android phone, allow sideloading from the file manager, install.
+
+This is a **debug-signed development APK**. A stable signing certificate for upgrades isn't yet configured. You may need to uninstall an existing debug APK (losing its data) to install a fresh one.
+
+## Restrictions and honest boundaries
+- Streaming source availability is not guaranteed. Audius may require API credentials. Radio stations can insert ads.
+- No unlocking Spotify, Tidal, Apple Music or YouTube Music premium playback.
+- No DRM circumvention, forced ad removal, or third-party content downloading without authorization.
+- Provider quality is as supplied, not automatically lossless.
+- A cloud build is NOT physical-device validation; network sources, notifications and battery behavior should be tested on phone.
+- Hardware-specific equalizer support depends on system audio effects.
+- Acoustic similarity (BPM/key/energy) needs provider metadata or local digital signal processing; unavailable metadata is not fabricated.
